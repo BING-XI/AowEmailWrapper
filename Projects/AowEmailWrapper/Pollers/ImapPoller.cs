@@ -218,7 +218,7 @@ namespace AowEmailWrapper.Pollers
 
                             _scanRequest.Reset();
                             //Ends the connection's count once the scan's own has begun, so there is no moment between
-                            Scan(inbox, connected);
+                            Scan(imap, token, connected);
                         }
                         finally
                         {
@@ -252,7 +252,7 @@ namespace AowEmailWrapper.Pollers
                                 if (_scanRequest.IsSet)
                                 {
                                     _scanRequest.Reset();
-                                    Scan(inbox);
+                                    Scan(imap, token);
                                     continue;
                                 }
 
@@ -353,6 +353,16 @@ namespace AowEmailWrapper.Pollers
 
                     emailDownloaded = ScanMailbox(inbox);
 
+                    try
+                    {
+                        SyncWithMailbox(imap, CancellationToken.None);
+                    }
+                    catch (Exception ex)
+                    {
+                        //The check itself went well; the comparison is tried again with the next one
+                        Trace.TraceWarning("The connection to {0} was lost comparing the mailbox with the activity log: {1}", _host, ex.Message);
+                    }
+
                     imap.Disconnect(true);
                 }
             }
@@ -372,8 +382,9 @@ namespace AowEmailWrapper.Pollers
         /// A scan on the watcher's open connection. Errors propagate so the loop reconnects. A stopped poller begins
         /// none and leaves the loop. <paramref name="begun"/> runs once the scan counts as checking the mailbox.
         /// </summary>
-        private void Scan(IMailFolder inbox, Action begun = null)
+        private void Scan(ImapClient imap, CancellationToken token, Action begun = null)
         {
+            IMailFolder inbox = imap.Inbox;
             bool emailDownloaded = false;
             bool completed = false;
 
@@ -399,6 +410,30 @@ namespace AowEmailWrapper.Pollers
                 else
                 {
                     //Not reported here: the connection loop decides whether the failure is worth telling the user about
+                    PollAbort();
+                }
+            }
+
+            //After the check has ended and announced its turns: the first look through a large mailbox takes a while.
+            //It counts as a check of its own, so the Wrapper does not close in the middle of filing a turn.
+            if (!TryPollBegin())
+            {
+                throw new OperationCanceledException("The mail checker was stopped");
+            }
+            bool compared = false;
+            try
+            {
+                SyncWithMailbox(imap, token);
+                compared = true;
+            }
+            finally
+            {
+                if (compared)
+                {
+                    PollEnd(false, null);
+                }
+                else
+                {
                     PollAbort();
                 }
             }
@@ -459,6 +494,203 @@ namespace AowEmailWrapper.Pollers
 
             RaiseTurnsRecovered(history.Recovered);
         }
+
+        #region Other computers
+
+        /// <summary>
+        /// How far back the read mail is searched for turns once a folder has been looked through whole. A turn is
+        /// read, by this Wrapper or another computer's, when it comes, so only mail of the last days can newly count.
+        /// </summary>
+        internal const int SyncRecentDays = 7;
+
+        /// <summary>What has been seen of a folder: the messages already looked at, and the turns among them.</summary>
+        internal sealed class FolderView
+        {
+            public uint Validity;
+            public UniqueId? UidNext;
+            public readonly HashSet<uint> Known = new HashSet<uint>();
+            public readonly List<MailboxTurn> Turns = new List<MailboxTurn>();
+        }
+
+        private FolderView _inboxView;
+        private FolderView _sentView;
+        private readonly HashSet<uint> _syncTried = new HashSet<uint>();
+
+        /// <summary>
+        /// After a mail check: brings the lists of read and sent turns up to date, has the main form compare them
+        /// with the activity log (see <see cref="TurnSync"/>) and files the turns it asks for, the ones another
+        /// computer's Wrapper downloaded first. A failure is logged and the next check tries again; it is only
+        /// passed on when it left the connection unusable, so that the caller reconnects.
+        /// </summary>
+        internal void SyncWithMailbox(ImapClient imap, CancellationToken token)
+        {
+            try
+            {
+                MailboxSync mailbox = new MailboxSync { Taken = DateTime.Now };
+                IMailFolder inbox = imap.Inbox;
+
+                mailbox.Received = ReadTurns(inbox, ref _inboxView, false, token).ToList();
+                mailbox.SentFolderRead = ReadSentFolder(imap, inbox, token);
+                if (_sentView != null)
+                {
+                    mailbox.Sent = _sentView.Turns.ToList();
+                }
+
+                RaiseMailboxSynced(mailbox);
+                FileOwedTurns(inbox, mailbox.ToFile, token);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("Could not compare the mailbox at {0} with the activity log: {1}", _host, ex.Message);
+                if (!imap.IsConnected || !imap.Inbox.IsOpen)
+                {
+                    throw;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The save games in a folder's messages, from their structures; nothing is downloaded. The first look goes
+        /// through the folder (its read messages for the inbox, as unread mail is the mail check's), later ones only
+        /// through messages of the last <see cref="SyncRecentDays"/> days not looked at before. A folder the server
+        /// has renumbered is looked through anew.
+        /// </summary>
+        internal List<MailboxTurn> ReadTurns(IMailFolder folder, ref FolderView view, bool outgoing, CancellationToken token)
+        {
+            SearchQuery query = outgoing ? SearchQuery.All : SearchQuery.Seen;
+            bool first = view == null || view.Validity != folder.UidValidity;
+            if (first)
+            {
+                view = new FolderView { Validity = folder.UidValidity };
+            }
+            else
+            {
+                query = query.And(SearchQuery.DeliveredAfter(DateTime.Now.Date.AddDays(-SyncRecentDays)));
+            }
+
+            FolderView current = view;
+            List<UniqueId> fresh = folder.Search(query, token).Where(uid => !current.Known.Contains(uid.Id)).ToList();
+            if (fresh.Count > 0)
+            {
+                //Of a first look only the newest are fetched; the rest count as looked at
+                current.Turns.AddRange(ContactHistory.FindTurns(folder, fresh, outgoing, token));
+                current.Known.UnionWith(fresh.Select(uid => uid.Id));
+            }
+            return current.Turns;
+        }
+
+        /// <summary>
+        /// Brings the Sent folder's turns up to date; false when there is no such folder or it could not be read.
+        /// The folder is only opened when the server says it has changed, and the inbox is opened again after.
+        /// </summary>
+        private bool ReadSentFolder(ImapClient imap, IMailFolder inbox, CancellationToken token)
+        {
+            IMailFolder sentFolder;
+            try
+            {
+                sentFolder = imap.GetFolder(SpecialFolder.Sent);
+            }
+            catch (Exception)
+            {
+                //Said once by the history import; an account without the folder says it at every check otherwise
+                return false;
+            }
+            if (sentFolder == null || sentFolder == inbox)
+            {
+                return false;
+            }
+
+            if (_sentView != null)
+            {
+                try
+                {
+                    sentFolder.Status(StatusItems.UidNext | StatusItems.UidValidity, token);
+                    if (sentFolder.UidValidity == _sentView.Validity && sentFolder.UidNext.HasValue && sentFolder.UidNext == _sentView.UidNext)
+                    {
+                        return true;
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception)
+                {
+                    //A server that will not say is asked the long way
+                }
+            }
+
+            try
+            {
+                sentFolder.Open(FolderAccess.ReadOnly, token);
+                ReadTurns(sentFolder, ref _sentView, true, token);
+                _sentView.UidNext = sentFolder.UidNext;
+                sentFolder.Close(false, token);
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("Could not look through the Sent folder at {0}: {1}", _host, ex.Message);
+                return false;
+            }
+            finally
+            {
+                if (!inbox.IsOpen && imap.IsConnected)
+                {
+                    inbox.Open(FolderAccess.ReadWrite, token);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Downloads and files turns the player owes that this install does not hold. A message is tried once per
+        /// run of the Wrapper, whatever came of it. Returns how many were filed.
+        /// </summary>
+        internal int FileOwedTurns(IMailFolder inbox, IList<MailboxTurn> turns, CancellationToken token)
+        {
+            int filed = 0;
+            foreach (MailboxTurn turn in turns ?? new List<MailboxTurn>())
+            {
+                if (!_syncTried.Add(turn.Uid))
+                {
+                    continue;
+                }
+                try
+                {
+                    MimeMessage email = inbox.GetMessage(new UniqueId(turn.Uid), token);
+                    bool recorded;
+                    if (ProcessEmailAttachments(email, out recorded) > 0 && recorded)
+                    {
+                        filed++;
+                        Trace.TraceInformation("Turn {0} from {1}, already read (on another computer?), filed: the player has not answered it", turn.FileName, turn.From);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceWarning("Could not file {0} from the mailbox: {1}", turn.FileName, ex.Message);
+                }
+            }
+
+            if (filed > 0)
+            {
+                RaiseTurnsRecovered(filed);
+            }
+            return filed;
+        }
+
+        #endregion
 
         /// <summary>
         /// Files turns that reached this install but never its activity log. A Wrapper closed in the middle of a check

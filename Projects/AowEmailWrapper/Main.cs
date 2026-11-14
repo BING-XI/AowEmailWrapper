@@ -2022,6 +2022,7 @@ namespace AowEmailWrapper
             poller.OnHistoryImported += new PollerHistoryEventHandler(PollerHistoryImported);
             poller.OnTurnsRecovered += new PollerRecoveredEventHandler(PollerTurnsRecovered);
             poller.OnSentGamesWanted += new PollerSentGamesEventHandler(PollerSentGamesWanted);
+            poller.OnMailboxSynced += new PollerMailboxSyncEventHandler(PollerMailboxSynced);
             poller.IsAnsweredResend = AnsweredResendOnWindow;
             poller.OnWrapperMessage += new PollerWrapperMessageEventHandler(PollerWrapperMessage);
             return poller;
@@ -2221,6 +2222,41 @@ namespace AowEmailWrapper
 
             RaiseEvent(_activityLogRefresh, this, new EventArgs());
             CheckNotifyIconState();
+        }
+
+        /// <summary>
+        /// After a mail check, the mailbox's read and sent turns are compared with the activity log, so this install
+        /// keeps in step with the player's other computers (see <see cref="TurnSync"/>): a turn answered elsewhere is
+        /// shown as sent here, and the turns the player owes that another computer downloaded first are handed back
+        /// to the mail checker to file. On the window's thread, which owns the log, before the checker goes on.
+        /// </summary>
+        private void PollerMailboxSynced(BasePoller poller, MailboxSync mailbox)
+        {
+            if (!OnWindowThread)
+            {
+                SendToWindow(() => PollerMailboxSynced(poller, mailbox));
+                return;
+            }
+
+            TurnSync.Plan plan = TurnSync.Decide(_activityLog, mailbox, OwnAddresses(), DateTimeOffset.Now);
+
+            foreach (TurnSync.AnsweredTurn answered in plan.Answered)
+            {
+                Trace.TraceInformation("Turn {0} was answered from another computer on {1:u}; shown as sent", answered.Line.FileName, answered.Sent);
+                RecordSent(answered.Line, answered.Sent.LocalDateTime, 0);
+                if (!string.IsNullOrEmpty(answered.Recipients))
+                {
+                    answered.Line.Recipients = answered.Recipients;
+                }
+            }
+            if (plan.Answered.Count > 0)
+            {
+                DataManagerHelper.SaveActivityLog(_activityLog);
+                RaiseEvent(_activityLogRefresh, this, new EventArgs());
+                CheckNotifyIconState();
+            }
+
+            mailbox.ToFile = plan.ToFile;
         }
 
         /// <summary>

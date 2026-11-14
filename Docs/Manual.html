@@ -262,6 +262,9 @@
 <div class="note">If you also read the same POP3 mailbox with a mail program on your PC (Outlook, Thunderbird), set that program to <em>leave messages on the server</em>. Otherwise it removes each email before the Wrapper can see it. Reading your mail in a web browser is fine.</div>
 <h3>The first check</h3>
 <p>The first time the Wrapper checks a mailbox it looks at the unread mail from the last year, so a turn that is already waiting is picked up straight away. Older unread mail is recorded as seen and ignored.</p>
+<h3>Playing from two computers</h3>
+<p>You can run the Wrapper on two computers, a desktop and a laptop say, with the same IMAP account on each. Whichever checks first downloads a turn and marks its email as read, so after each check the Wrapper also compares the mailbox with its Activity Log: the read turns in the Inbox, and the turns in the <strong>Sent</strong> folder, which show what you have answered. A turn you have not answered that the other computer downloaded is filed on this one as well, and a turn you answered on the other computer shows as <em>Sent</em> here. Both computers can be running, or only the one you are at.</p>
+<p>This needs the turns you send to be kept in the mailbox's Sent folder, as Gmail and Outlook do by themselves. With an account that keeps sent mail elsewhere, tick <em>BCC myself</em> under Outgoing Email, or mark a turn's email as unread to download it on the second computer.</p>
 
 <h2 id="security">Where your passwords go</h2>
 <p>Passwords are stored in <code>%APPDATA%\AowEmailWrapper\Config\config.xml</code>, encrypted with the Windows Data Protection API and tied to your Windows user account. Nobody else on the PC, and no copy of the file taken to another PC or user account, can read them; on another machine you simply enter the passwords again. Microsoft sign-in tokens are kept the same way. Settings files from earlier versions are converted when the Wrapper first starts.</p>

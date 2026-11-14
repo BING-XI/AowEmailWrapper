@@ -136,6 +136,12 @@ namespace AowEmailWrapper.Tests
             /// <summary>How many messages were downloaded whole.</summary>
             public int Downloads { get; private set; }
 
+            /// <summary>How many message structures were asked for.</summary>
+            public int Fetched { get; private set; }
+
+            /// <summary>Changes when the server renumbers the folder's messages.</summary>
+            public uint UidValidity { get; set; } = 1;
+
             public bool IsSeen(uint uid)
             {
                 return _messages.First(stored => stored.Uid == uid).Flags.HasFlag(MessageFlags.Seen);
@@ -209,9 +215,13 @@ namespace AowEmailWrapper.Tests
                     case "Search" when parameters.Length == 2 && parameters[0] == typeof(SearchQuery):
                         return (IList<UniqueId>)_messages.Where(stored => Matches(stored, (SearchQuery)args[0])).Select(stored => new UniqueId(stored.Uid)).ToList();
 
+                    case "get_UidValidity":
+                        return UidValidity;
+
                     case "Fetch" when parameters[0] == typeof(IList<UniqueId>):
                         return (IList<IMessageSummary>)((IList<UniqueId>)args[0]).Select(uid =>
                         {
+                            Fetched++;
                             Stored stored = Find(uid);
                             return (IMessageSummary)new MessageSummary(0)
                             {

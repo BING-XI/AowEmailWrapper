@@ -23,6 +23,9 @@ namespace AowEmailWrapper.Helpers
         /// <summary>When the message reached the mailbox, by the server's clock; null when the server did not say.</summary>
         public DateTimeOffset? Arrived { get; set; }
 
+        /// <summary>Whom a message from the Sent folder went to, separated by ';'; null for a received one.</summary>
+        public string Recipients { get; set; }
+
         /// <summary>The game the file belongs to, ignoring the game's own truncation of the name at a dot.</summary>
         public string GameKey
         {
@@ -224,7 +227,8 @@ namespace AowEmailWrapper.Helpers
                         FileName = fileName,
                         Date = summary.Envelope.Date ?? summary.InternalDate ?? DateTimeOffset.MinValue,
                         From = AddressesOf(summary.Envelope, false).FirstOrDefault() ?? string.Empty,
-                        Arrived = summary.InternalDate
+                        Arrived = summary.InternalDate,
+                        Recipients = outgoing ? string.Join(ConfigFramework.ActivityList.AddressSeparator.ToString(), AddressesOf(summary.Envelope, true)) : null
                     });
                 }
             }
@@ -306,6 +310,17 @@ namespace AowEmailWrapper.Helpers
         {
             List<MailboxTurn> turns = new List<MailboxTurn>();
             Collect(folder, folder.Search(query, token), false, new HashSet<string>(StringComparer.OrdinalIgnoreCase), turns, token);
+            return turns;
+        }
+
+        /// <summary>
+        /// The save games among the given messages of a folder (newest <see cref="MaxMessagesPerFolder"/> of them), from
+        /// their structures: nothing is downloaded. <paramref name="outgoing"/> for the Sent folder.
+        /// </summary>
+        public static List<MailboxTurn> FindTurns(IMailFolder folder, IList<UniqueId> uids, bool outgoing, CancellationToken token)
+        {
+            List<MailboxTurn> turns = new List<MailboxTurn>();
+            Collect(folder, uids, outgoing, new HashSet<string>(StringComparer.OrdinalIgnoreCase), turns, token);
             return turns;
         }
 

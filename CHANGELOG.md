@@ -3,6 +3,15 @@
 Each versioned release is described here. The section for a version is also the text of its GitHub
 release; CI publishes it when a `v<version>` tag is pushed (see "Releasing a version" in the README).
 
+## Unreleased
+
+- Playing from two computers, a desktop and a laptop say, with a Wrapper on each and one mailbox. Until now the
+  Wrapper that checked first downloaded a turn and marked its email as read, and the other never saw it; a turn
+  answered on one computer stayed waiting on the other. After each mail check the Wrapper now compares the read
+  turns in the inbox and the turns in the Sent folder with its Activity Log. A turn you have not answered that the
+  other computer downloaded is filed here as well, and a turn you answered there shows as *Sent* here. With IMAP
+  accounts whose sent mail is kept in the mailbox's Sent folder, as Gmail and Outlook do.
+
 ## 2.1.16
 
 - A copy of a game that can be reached by two paths is listed once on the Games tab. It was listed once per

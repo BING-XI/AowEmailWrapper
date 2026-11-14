@@ -15,6 +15,7 @@ namespace AowEmailWrapper.Pollers
     public delegate void PollerEmailEventHandler(object sender, PollerEventArgs e);
     public delegate void PollerHistoryEventHandler(BasePoller sender, MailboxHistory history);
     public delegate void PollerRecoveredEventHandler(BasePoller sender, int count);
+    public delegate void PollerMailboxSyncEventHandler(BasePoller sender, MailboxSync mailbox);
     public delegate void PollerWrapperMessageEventHandler(BasePoller sender, MimeMessage message);
     public delegate void PollerSentGamesEventHandler(BasePoller sender, List<SentGame> games);
 
@@ -42,6 +43,13 @@ namespace AowEmailWrapper.Pollers
 
         /// <summary>Raised after unplayed turns from the mailbox were downloaded and filed.</summary>
         public event PollerRecoveredEventHandler OnTurnsRecovered;
+
+        /// <summary>
+        /// Raised on the poller's thread after a mail check, with the turns the mailbox holds, read and sent. The
+        /// handler compares them with the activity log (see <see cref="TurnSync"/>) and fills in
+        /// <see cref="MailboxSync.ToFile"/> before it returns.
+        /// </summary>
+        public event PollerMailboxSyncEventHandler OnMailboxSynced;
 
         /// <summary>
         /// Raised on the poller's thread when it connects, to learn which games the activity log shows as sent. The
@@ -311,6 +319,15 @@ namespace AowEmailWrapper.Pollers
             if (handler != null)
             {
                 handler(this, history);
+            }
+        }
+
+        protected void RaiseMailboxSynced(MailboxSync mailbox)
+        {
+            PollerMailboxSyncEventHandler handler = OnMailboxSynced;
+            if (handler != null)
+            {
+                handler(this, mailbox);
             }
         }
 
