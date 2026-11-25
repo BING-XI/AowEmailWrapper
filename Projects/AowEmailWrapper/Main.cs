@@ -200,7 +200,7 @@ namespace AowEmailWrapper
         private Rectangle _lastGoodBounds = Rectangle.Empty;
         private int _showingExceptionCount = 0;
 
-        private ContextMenuStrip _contextMenu;
+        private TrayMenuStrip _contextMenu;
 
         private ToolStripMenuItem _menuAccounts;
         private ToolStripMenuItem _menuShow;
@@ -3893,7 +3893,7 @@ namespace AowEmailWrapper
                 _contextMenu.Dispose();
             }
 
-            _contextMenu = new ContextMenuStrip();
+            _contextMenu = new TrayMenuStrip();
             _contextMenu.Opening += new CancelEventHandler(ContextMenu_Popup);
 
             _menuShow = new ToolStripMenuItem(Translator.Translate(Menu_Show_Tag), null, menuItemClickEvent);
@@ -4060,6 +4060,14 @@ namespace AowEmailWrapper
                 AccountConfigValues account = _wrapperConfig.AccountsList.GetAccountByName(sub.Text);
                 sub.Checked = account != null && account.IsActive;
             }
+
+            //Under Wine in KDE Plasma's Wayland session the cursor can be on another monitor than the clicked icon
+            Point? openAt = null;
+            if (PlasmaTrayClick.TryFindClick(Cursor.Position, out Point click))
+            {
+                openAt = PlasmaTrayClick.MenuLocation(click, _contextMenu.Size, Screen.FromPoint(click).Bounds);
+            }
+            _contextMenu.OpenAt(openAt);
         }
 
         #endregion

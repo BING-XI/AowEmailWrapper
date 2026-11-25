@@ -168,6 +168,12 @@ Wine links `C:\users\<name>\Documents` to the Linux home folder's Documents, so 
 has two paths, that one and the one under the drive letter of the Linux file system (`Z:`). It is
 listed once, as above.
 
+In KDE Plasma's Wayland session, Plasma tells X11 programs under Xwayland a wrong point for a click on
+their tray icon when the panel's monitor is not at the desktop's top-left corner or has another scale
+than Xwayland ([KDE bug 491582](https://bugs.kde.org/show_bug.cgi?id=491582)). The tray menu would
+open there, often on another monitor. `Helpers/PlasmaTrayClick.cs` works the click out from KWin's
+monitor layout and opens the menu at the icon; outside Wine in Plasma's Wayland session it does nothing.
+
 The solution builds on Linux with the .NET 8 SDK:
 
     dotnet build Solution/AowEmailWrapper.sln -c Release -p:EnableWindowsTargeting=true
