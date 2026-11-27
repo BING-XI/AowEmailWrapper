@@ -173,10 +173,8 @@ The solution builds on Linux with the .NET 8 SDK:
     dotnet build Solution/AowEmailWrapper.sln -c Release -p:EnableWindowsTargeting=true
 
 The tests need the Windows runtime, so they run under Wine, with `vstest.console.dll` from the
-`Microsoft.TestPlatform.Portable` package started by the prefix's `dotnet.exe`. Two fail there:
-`ThemeTests.ApplyingAndRestoringLeavesControlsAsTheyWere` wants the Palatino Linotype font, and
-`UpdateTests.CurrentBuild_CarriesTheAssemblyVersionAndAFullCommitWhenBuiltFromGit` a commit date
-that a build on Linux does not stamp.
+`Microsoft.TestPlatform.Portable` package started by the prefix's `dotnet.exe`. One fails there:
+`ThemeTests.ApplyingAndRestoringLeavesControlsAsTheyWere` wants the Palatino Linotype font.
 
 Releasing a version
 -------------------
