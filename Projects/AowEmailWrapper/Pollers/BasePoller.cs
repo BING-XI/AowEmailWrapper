@@ -15,6 +15,7 @@ namespace AowEmailWrapper.Pollers
     public delegate void PollerEmailEventHandler(object sender, PollerEventArgs e);
     public delegate void PollerHistoryEventHandler(BasePoller sender, MailboxHistory history);
     public delegate void PollerRecoveredEventHandler(BasePoller sender, int count);
+    public delegate void PollerMailboxSyncEventHandler(BasePoller sender, MailboxSync mailbox);
     public delegate void PollerWrapperMessageEventHandler(BasePoller sender, MimeMessage message);
     public delegate void PollerSentGamesEventHandler(BasePoller sender, List<SentGame> games);
 
@@ -42,6 +43,13 @@ namespace AowEmailWrapper.Pollers
 
         /// <summary>Raised after unplayed turns from the mailbox were downloaded and filed.</summary>
         public event PollerRecoveredEventHandler OnTurnsRecovered;
+
+        /// <summary>
+        /// Raised on the poller's thread after a mail check, with the turns the mailbox holds, read and sent. The
+        /// handler compares them with the activity log (see <see cref="TurnSync"/>) and fills in
+        /// <see cref="MailboxSync.ToFile"/> before it returns.
+        /// </summary>
+        public event PollerMailboxSyncEventHandler OnMailboxSynced;
 
         /// <summary>
         /// Raised on the poller's thread when it connects, to learn which games the activity log shows as sent. The
@@ -314,6 +322,15 @@ namespace AowEmailWrapper.Pollers
             }
         }
 
+        protected void RaiseMailboxSynced(MailboxSync mailbox)
+        {
+            PollerMailboxSyncEventHandler handler = OnMailboxSynced;
+            if (handler != null)
+            {
+                handler(this, mailbox);
+            }
+        }
+
         protected void RaiseTurnsRecovered(int count)
         {
             PollerRecoveredEventHandler handler = OnTurnsRecovered;
@@ -351,8 +368,20 @@ namespace AowEmailWrapper.Pollers
         /// </summary>
         protected int ProcessEmailAttachments(MimeMessage email, out bool recorded)
         {
+            int stored;
+            return ProcessEmailAttachments(email, out recorded, out stored, false);
+        }
+
+        /// <summary>
+        /// As above. <paramref name="stored"/> is how many of the save games were handed to the game's folder: fewer
+        /// than were found when one was a resend of a turn the player has answered since, which is left out unless
+        /// <paramref name="evenIfAnswered"/> says the player asked for that very turn.
+        /// </summary>
+        protected int ProcessEmailAttachments(MimeMessage email, out bool recorded, out int stored, bool evenIfAnswered)
+        {
             int count = 0;
             recorded = true;
+            stored = 0;
 
             try
             {
@@ -376,7 +405,7 @@ namespace AowEmailWrapper.Pollers
                                     //the game's file with the old turn and show it as waiting again
                                     DateTimeOffset? firstSent = ResendHelper.ResentOf(email);
                                     Func<string, DateTimeOffset, bool> answered = IsAnsweredResend;
-                                    if (firstSent.HasValue && answered != null && answered(theASG.FileNameTrue, firstSent.Value))
+                                    if (!evenIfAnswered && firstSent.HasValue && answered != null && answered(theASG.FileNameTrue, firstSent.Value))
                                     {
                                         Trace.TraceInformation("Resend of {0} from {1}, first sent {2:u}, ignored: the turn was answered since", theASG.FileNameTrue, sender, firstSent.Value);
                                         continue;
@@ -386,6 +415,7 @@ namespace AowEmailWrapper.Pollers
                                     {
                                         recorded = false;
                                     }
+                                    stored++;
 
                                     TurnLogger.SaveLog(theASG.FileNameTrue, bodyText);
                                 }
