@@ -132,6 +132,18 @@
 		<lookup key="msgRestartTurnFailed" value="&apos;{0}&apos; could not be restarted: {1}"/>
 		<lookup key="msgRestartTurnImapOnly" value="Restart turn needs an IMAP account: with POP3 the Wrapper cannot look through your mailbox again."/>
 		<lookup key="msgRestartTurnGameRunning" value="Close {0} first: a running game would save over the restarted turn."/>
+		<lookup key="menuItemTurnHistory" value="Turn history"/>
+		<lookup key="msgTurnHistoryLoading" value="Looking through your mailbox..."/>
+		<lookup key="msgTurnHistoryOrder" value="Turn order: {0}"/>
+		<lookup key="msgTurnHistoryCame" value="Came from {0}"/>
+		<lookup key="msgTurnHistoryWent" value="You sent it to {0}"/>
+		<lookup key="buttonLoadTurn" value="Load this turn"/>
+		<lookup key="msgLoadTurnConfirm" value="Load &apos;{0}&apos; as it came on {1} from {2}? It replaces the game&apos;s save, and everything you did in the turn you have now is lost."/>
+		<lookup key="msgLoadTurnDone" value="&apos;{0}&apos; is loaded as it came on {1}."/>
+		<lookup key="msgLoadTurnFailed" value="&apos;{0}&apos; could not be loaded: {1}"/>
+		<lookup key="msgTurnHistoryEmpty" value="No emails with &apos;{0}&apos; from the last {1} days are in your mailbox."/>
+		<lookup key="msgTurnHistoryFailed" value="Your mailbox could not be read: {0}"/>
+		<lookup key="msgTurnHistoryImapOnly" value="Turn history needs an IMAP account: with POP3 the Wrapper cannot look through your mailbox."/>
 		<lookup key="msgWrapperWhereIsTitle" value="Who has the turn?"/>
 		<lookup key="msgWrapperWhereIsAsked" value="Asked {0} player(s) who has &apos;{1}&apos;. Answers arrive with the next mail checks."/>
 		<lookup key="msgWrapperWhereIsNobody" value="No other players are known for '{0}'."/>
@@ -591,6 +603,18 @@
 		<lookup key="msgRestartTurnFailed" value="&apos;{0}&apos; n&apos;a pas pu être recommencé : {1}"/>
 		<lookup key="msgRestartTurnImapOnly" value="Recommencer le tour nécessite un compte IMAP : avec POP3, le Wrapper ne peut pas parcourir à nouveau votre boîte aux lettres."/>
 		<lookup key="msgRestartTurnGameRunning" value="Fermez d&apos;abord {0} : un jeu en cours enregistrerait par-dessus le tour recommencé."/>
+		<lookup key="menuItemTurnHistory" value="Historique des tours"/>
+		<lookup key="msgTurnHistoryLoading" value="Parcours de votre boîte aux lettres..."/>
+		<lookup key="msgTurnHistoryOrder" value="Ordre des tours : {0}"/>
+		<lookup key="msgTurnHistoryCame" value="Reçu de {0}"/>
+		<lookup key="msgTurnHistoryWent" value="Vous l&apos;avez envoyé à {0}"/>
+		<lookup key="buttonLoadTurn" value="Charger ce tour"/>
+		<lookup key="msgLoadTurnConfirm" value="Charger &apos;{0}&apos; tel qu&apos;il est arrivé le {1} de {2} ? Il remplace la sauvegarde du jeu, et tout ce que vous avez fait dans le tour actuel est perdu."/>
+		<lookup key="msgLoadTurnDone" value="&apos;{0}&apos; est chargé tel qu&apos;il est arrivé le {1}."/>
+		<lookup key="msgLoadTurnFailed" value="&apos;{0}&apos; n&apos;a pas pu être chargé : {1}"/>
+		<lookup key="msgTurnHistoryEmpty" value="Aucun e-mail contenant &apos;{0}&apos; des {1} derniers jours ne se trouve dans votre boîte aux lettres."/>
+		<lookup key="msgTurnHistoryFailed" value="Votre boîte aux lettres n&apos;a pas pu être lue : {0}"/>
+		<lookup key="msgTurnHistoryImapOnly" value="L&apos;historique des tours nécessite un compte IMAP : avec POP3, le Wrapper ne peut pas parcourir votre boîte aux lettres."/>
 		<lookup key="msgWrapperWhereIsTitle" value="Qui a le tour ?"/>
 		<lookup key="msgWrapperWhereIsAsked" value="{0} joueur(s) interrogé(s) pour savoir qui a &apos;{1}&apos;. Les réponses arrivent avec les prochaines vérifications du courrier."/>
 		<lookup key="msgWrapperWhereIsNobody" value="Aucun autre joueur n&apos;est connu pour &apos;{0}&apos;."/>
@@ -899,6 +923,18 @@
 		<lookup key="msgRestartTurnFailed" value="&apos;{0}&apos; konnte nicht neu begonnen werden: {1}"/>
 		<lookup key="msgRestartTurnImapOnly" value="Zug neu beginnen benötigt ein IMAP-Konto: Mit POP3 kann der Wrapper Ihr Postfach nicht erneut durchsuchen."/>
 		<lookup key="msgRestartTurnGameRunning" value="Schließen Sie zuerst {0}: Ein laufendes Spiel würde den neu begonnenen Zug überschreiben."/>
+		<lookup key="menuItemTurnHistory" value="Zugverlauf"/>
+		<lookup key="msgTurnHistoryLoading" value="Ihr Postfach wird durchsucht..."/>
+		<lookup key="msgTurnHistoryOrder" value="Zugreihenfolge: {0}"/>
+		<lookup key="msgTurnHistoryCame" value="Kam von {0}"/>
+		<lookup key="msgTurnHistoryWent" value="Sie haben ihn an {0} gesendet"/>
+		<lookup key="buttonLoadTurn" value="Diesen Zug laden"/>
+		<lookup key="msgLoadTurnConfirm" value="&apos;{0}&apos; so laden, wie er am {1} von {2} kam? Er ersetzt den Spielstand, und alles, was Sie im jetzigen Zug getan haben, geht verloren."/>
+		<lookup key="msgLoadTurnDone" value="&apos;{0}&apos; ist so geladen, wie er am {1} kam."/>
+		<lookup key="msgLoadTurnFailed" value="&apos;{0}&apos; konnte nicht geladen werden: {1}"/>
+		<lookup key="msgTurnHistoryEmpty" value="In Ihrem Postfach sind keine E-Mails mit &apos;{0}&apos; aus den letzten {1} Tagen."/>
+		<lookup key="msgTurnHistoryFailed" value="Ihr Postfach konnte nicht gelesen werden: {0}"/>
+		<lookup key="msgTurnHistoryImapOnly" value="Der Zugverlauf braucht ein IMAP-Konto: Mit POP3 kann der Wrapper Ihr Postfach nicht durchsuchen."/>
 		<lookup key="msgWrapperWhereIsTitle" value="Wer hat den Zug?"/>
 		<lookup key="msgWrapperWhereIsAsked" value="{0} Spieler gefragt, wer &apos;{1}&apos; hat. Die Antworten kommen mit den nächsten E-Mail-Abfragen."/>
 		<lookup key="msgWrapperWhereIsNobody" value="Für &apos;{0}&apos; sind keine anderen Spieler bekannt."/>
@@ -1206,6 +1242,18 @@
 		<lookup key="msgRestartTurnFailed" value="No se pudo reiniciar &apos;{0}&apos;: {1}"/>
 		<lookup key="msgRestartTurnImapOnly" value="Reiniciar el turno necesita una cuenta IMAP: con POP3 el Wrapper no puede volver a buscar en su buzón."/>
 		<lookup key="msgRestartTurnGameRunning" value="Cierre primero {0}: un juego abierto guardaría encima del turno reiniciado."/>
+		<lookup key="menuItemTurnHistory" value="Historial de turnos"/>
+		<lookup key="msgTurnHistoryLoading" value="Revisando su buzón..."/>
+		<lookup key="msgTurnHistoryOrder" value="Orden de turnos: {0}"/>
+		<lookup key="msgTurnHistoryCame" value="Llegó de {0}"/>
+		<lookup key="msgTurnHistoryWent" value="Lo envió a {0}"/>
+		<lookup key="buttonLoadTurn" value="Cargar este turno"/>
+		<lookup key="msgLoadTurnConfirm" value="¿Cargar &apos;{0}&apos; tal como llegó el {1} de {2}? Sustituye la partida guardada del juego, y todo lo que hizo en el turno actual se pierde."/>
+		<lookup key="msgLoadTurnDone" value="&apos;{0}&apos; está cargado tal como llegó el {1}."/>
+		<lookup key="msgLoadTurnFailed" value="&apos;{0}&apos; no se pudo cargar: {1}"/>
+		<lookup key="msgTurnHistoryEmpty" value="No hay correos con &apos;{0}&apos; de los últimos {1} días en su buzón."/>
+		<lookup key="msgTurnHistoryFailed" value="No se pudo leer su buzón: {0}"/>
+		<lookup key="msgTurnHistoryImapOnly" value="El historial de turnos necesita una cuenta IMAP: con POP3 el Wrapper no puede revisar su buzón."/>
 		<lookup key="msgWrapperWhereIsTitle" value="¿Quién tiene el turno?"/>
 		<lookup key="msgWrapperWhereIsAsked" value="Se preguntó a {0} jugador(es) quién tiene &apos;{1}&apos;. Las respuestas llegan con las próximas comprobaciones del correo."/>
 		<lookup key="msgWrapperWhereIsNobody" value="No se conocen otros jugadores de &apos;{0}&apos;."/>
@@ -1517,6 +1565,18 @@
 		<lookup key="msgRestartTurnFailed" value="&apos;{0}&apos; kon niet opnieuw beginnen: {1}"/>
 		<lookup key="msgRestartTurnImapOnly" value="Beurt opnieuw beginnen vereist een IMAP-account: met POP3 kan de Wrapper uw postvak niet opnieuw doorzoeken."/>
 		<lookup key="msgRestartTurnGameRunning" value="Sluit eerst {0}: een draaiend spel zou over de opnieuw begonnen beurt heen opslaan."/>
+		<lookup key="menuItemTurnHistory" value="Beurtgeschiedenis"/>
+		<lookup key="msgTurnHistoryLoading" value="Uw postvak wordt doorzocht..."/>
+		<lookup key="msgTurnHistoryOrder" value="Beurtvolgorde: {0}"/>
+		<lookup key="msgTurnHistoryCame" value="Kwam van {0}"/>
+		<lookup key="msgTurnHistoryWent" value="U stuurde hem naar {0}"/>
+		<lookup key="buttonLoadTurn" value="Deze beurt laden"/>
+		<lookup key="msgLoadTurnConfirm" value="&apos;{0}&apos; laden zoals hij op {1} van {2} kwam? Hij vervangt het opgeslagen spel, en alles wat u in de huidige beurt deed gaat verloren."/>
+		<lookup key="msgLoadTurnDone" value="&apos;{0}&apos; is geladen zoals hij op {1} kwam."/>
+		<lookup key="msgLoadTurnFailed" value="&apos;{0}&apos; kon niet worden geladen: {1}"/>
+		<lookup key="msgTurnHistoryEmpty" value="Er staan geen e-mails met &apos;{0}&apos; van de laatste {1} dagen in uw postvak."/>
+		<lookup key="msgTurnHistoryFailed" value="Uw postvak kon niet worden gelezen: {0}"/>
+		<lookup key="msgTurnHistoryImapOnly" value="Beurtgeschiedenis heeft een IMAP-account nodig: met POP3 kan de Wrapper uw postvak niet doorzoeken."/>
 		<lookup key="msgWrapperWhereIsTitle" value="Wie heeft de beurt?"/>
 		<lookup key="msgWrapperWhereIsAsked" value="{0} speler(s) gevraagd wie &apos;{1}&apos; heeft. De antwoorden komen met de volgende e-mailcontroles."/>
 		<lookup key="msgWrapperWhereIsNobody" value="Er zijn geen andere spelers bekend voor &apos;{0}&apos;."/>
@@ -1818,6 +1878,18 @@
 		<lookup key="msgRestartTurnFailed" value="&apos;{0}&apos; kunne ikke startes forfra: {1}"/>
 		<lookup key="msgRestartTurnImapOnly" value="Start turen forfra kræver en IMAP-konto: med POP3 kan Wrapperen ikke søge i din postkasse igen."/>
 		<lookup key="msgRestartTurnGameRunning" value="Luk {0} først: et kørende spil ville gemme oven i den genstartede tur."/>
+		<lookup key="menuItemTurnHistory" value="Turhistorik"/>
+		<lookup key="msgTurnHistoryLoading" value="Gennemser din postkasse..."/>
+		<lookup key="msgTurnHistoryOrder" value="Turrækkefølge: {0}"/>
+		<lookup key="msgTurnHistoryCame" value="Kom fra {0}"/>
+		<lookup key="msgTurnHistoryWent" value="Du sendte den til {0}"/>
+		<lookup key="buttonLoadTurn" value="Indlæs denne tur"/>
+		<lookup key="msgLoadTurnConfirm" value="Indlæs &apos;{0}&apos;, som den kom den {1} fra {2}? Den erstatter spillets gemte fil, og alt, hvad du har gjort i den nuværende tur, går tabt."/>
+		<lookup key="msgLoadTurnDone" value="&apos;{0}&apos; er indlæst, som den kom den {1}."/>
+		<lookup key="msgLoadTurnFailed" value="&apos;{0}&apos; kunne ikke indlæses: {1}"/>
+		<lookup key="msgTurnHistoryEmpty" value="Der er ingen e-mails med &apos;{0}&apos; fra de sidste {1} dage i din postkasse."/>
+		<lookup key="msgTurnHistoryFailed" value="Din postkasse kunne ikke læses: {0}"/>
+		<lookup key="msgTurnHistoryImapOnly" value="Turhistorik kræver en IMAP-konto: med POP3 kan Wrapper ikke gennemse din postkasse."/>
 		<lookup key="msgWrapperWhereIsTitle" value="Hvem har turen?"/>
 		<lookup key="msgWrapperWhereIsAsked" value="Spurgte {0} spiller(e), hvem der har &apos;{1}&apos;. Svarene kommer med de næste posttjek."/>
 		<lookup key="msgWrapperWhereIsNobody" value="Der kendes ingen andre spillere til &apos;{0}&apos;."/>
@@ -2133,6 +2205,18 @@
 		<lookup key="msgRestartTurnFailed" value="&apos;{0}&apos; kunde inte börjas om: {1}"/>
 		<lookup key="msgRestartTurnImapOnly" value="Börja om draget kräver ett IMAP-konto: med POP3 kan Wrappern inte söka igenom brevlådan igen."/>
 		<lookup key="msgRestartTurnGameRunning" value="Stäng {0} först: ett spel som körs skulle spara över det omstartade draget."/>
+		<lookup key="menuItemTurnHistory" value="Turhistorik"/>
+		<lookup key="msgTurnHistoryLoading" value="Går igenom din brevlåda..."/>
+		<lookup key="msgTurnHistoryOrder" value="Turordning: {0}"/>
+		<lookup key="msgTurnHistoryCame" value="Kom från {0}"/>
+		<lookup key="msgTurnHistoryWent" value="Du skickade den till {0}"/>
+		<lookup key="buttonLoadTurn" value="Läs in den här turen"/>
+		<lookup key="msgLoadTurnConfirm" value="Läsa in &apos;{0}&apos; som den kom den {1} från {2}? Den ersätter spelets sparfil, och allt du har gjort i den nuvarande turen går förlorat."/>
+		<lookup key="msgLoadTurnDone" value="&apos;{0}&apos; är inläst som den kom den {1}."/>
+		<lookup key="msgLoadTurnFailed" value="&apos;{0}&apos; kunde inte läsas in: {1}"/>
+		<lookup key="msgTurnHistoryEmpty" value="Det finns inga e-postmeddelanden med &apos;{0}&apos; från de senaste {1} dagarna i din brevlåda."/>
+		<lookup key="msgTurnHistoryFailed" value="Din brevlåda kunde inte läsas: {0}"/>
+		<lookup key="msgTurnHistoryImapOnly" value="Turhistorik kräver ett IMAP-konto: med POP3 kan Wrapper inte gå igenom din brevlåda."/>
 		<lookup key="msgWrapperWhereIsTitle" value="Vem har draget?"/>
 		<lookup key="msgWrapperWhereIsAsked" value="Frågade {0} spelare vem som har &apos;{1}&apos;. Svaren kommer med nästa e-postkontroll."/>
 		<lookup key="msgWrapperWhereIsNobody" value="Inga andra spelare är kända för &apos;{0}&apos;."/>
@@ -2434,6 +2518,18 @@
 		<lookup key="msgRestartTurnFailed" value="Nie można zacząć &apos;{0}&apos; od nowa: {1}"/>
 		<lookup key="msgRestartTurnImapOnly" value="Zaczęcie tury od nowa wymaga konta IMAP: przy POP3 Wrapper nie może ponownie przejrzeć skrzynki."/>
 		<lookup key="msgRestartTurnGameRunning" value="Najpierw zamknij {0}: uruchomiona gra zapisałaby się na rozpoczętej od nowa turze."/>
+		<lookup key="menuItemTurnHistory" value="Historia tur"/>
+		<lookup key="msgTurnHistoryLoading" value="Przeglądanie skrzynki pocztowej..."/>
+		<lookup key="msgTurnHistoryOrder" value="Kolejność tur: {0}"/>
+		<lookup key="msgTurnHistoryCame" value="Przyszła od {0}"/>
+		<lookup key="msgTurnHistoryWent" value="Wysłano ją do {0}"/>
+		<lookup key="buttonLoadTurn" value="Wczytaj tę turę"/>
+		<lookup key="msgLoadTurnConfirm" value="Wczytać &apos;{0}&apos; w postaci, w jakiej przyszła {1} od {2}? Zastąpi zapis gry, a wszystko, co zrobiono w obecnej turze, przepadnie."/>
+		<lookup key="msgLoadTurnDone" value="&apos;{0}&apos; wczytano w postaci, w jakiej przyszła {1}."/>
+		<lookup key="msgLoadTurnFailed" value="Nie udało się wczytać &apos;{0}&apos;: {1}"/>
+		<lookup key="msgTurnHistoryEmpty" value="W skrzynce nie ma wiadomości z &apos;{0}&apos; z ostatnich {1} dni."/>
+		<lookup key="msgTurnHistoryFailed" value="Nie udało się odczytać skrzynki pocztowej: {0}"/>
+		<lookup key="msgTurnHistoryImapOnly" value="Historia tur wymaga konta IMAP: przy POP3 Wrapper nie może przejrzeć skrzynki pocztowej."/>
 		<lookup key="msgWrapperWhereIsTitle" value="Kto ma turę?"/>
 		<lookup key="msgWrapperWhereIsAsked" value="Zapytano {0} graczy, kto ma &apos;{1}&apos;. Odpowiedzi przyjdą przy kolejnych sprawdzeniach poczty."/>
 		<lookup key="msgWrapperWhereIsNobody" value="Nie są znani inni gracze dla &apos;{0}&apos;."/>
@@ -2743,6 +2839,18 @@
 		<lookup key="msgRestartTurnFailed" value="&apos;{0}&apos; ei voitu aloittaa alusta: {1}"/>
 		<lookup key="msgRestartTurnImapOnly" value="Vuoron aloittaminen alusta vaatii IMAP-tilin: POP3:lla Wrapper ei voi käydä postilaatikkoa uudelleen läpi."/>
 		<lookup key="msgRestartTurnGameRunning" value="Sulje ensin {0}: käynnissä oleva peli tallentaisi alusta aloitetun vuoron päälle."/>
+		<lookup key="menuItemTurnHistory" value="Vuorohistoria"/>
+		<lookup key="msgTurnHistoryLoading" value="Käydään postilaatikkoa läpi..."/>
+		<lookup key="msgTurnHistoryOrder" value="Vuorojärjestys: {0}"/>
+		<lookup key="msgTurnHistoryCame" value="Saapui lähettäjältä {0}"/>
+		<lookup key="msgTurnHistoryWent" value="Lähetit sen vastaanottajalle {0}"/>
+		<lookup key="buttonLoadTurn" value="Lataa tämä vuoro"/>
+		<lookup key="msgLoadTurnConfirm" value="Ladataanko &apos;{0}&apos; sellaisena kuin se saapui {1} lähettäjältä {2}? Se korvaa pelin tallennuksen, ja kaikki nykyisessä vuorossa tekemäsi menetetään."/>
+		<lookup key="msgLoadTurnDone" value="&apos;{0}&apos; on ladattu sellaisena kuin se saapui {1}."/>
+		<lookup key="msgLoadTurnFailed" value="Tiedostoa &apos;{0}&apos; ei voitu ladata: {1}"/>
+		<lookup key="msgTurnHistoryEmpty" value="Postilaatikossasi ei ole viestejä, joissa on &apos;{0}&apos;, viimeisten {1} päivän ajalta."/>
+		<lookup key="msgTurnHistoryFailed" value="Postilaatikkoa ei voitu lukea: {0}"/>
+		<lookup key="msgTurnHistoryImapOnly" value="Vuorohistoria vaatii IMAP-tilin: POP3:lla Wrapper ei voi käydä postilaatikkoasi läpi."/>
 		<lookup key="msgWrapperWhereIsTitle" value="Kenellä vuoro on?"/>
 		<lookup key="msgWrapperWhereIsAsked" value="Kysyttiin {0} pelaajalta, kenellä &apos;{1}&apos; on. Vastaukset saapuvat seuraavien postitarkistusten mukana."/>
 		<lookup key="msgWrapperWhereIsNobody" value="Pelille &apos;{0}&apos; ei tunneta muita pelaajia."/>
@@ -3047,6 +3155,18 @@
 		<lookup key="msgRestartTurnFailed" value="&apos;{0}&apos; nu a putut fi reînceput: {1}"/>
 		<lookup key="msgRestartTurnImapOnly" value="Reînceperea turei necesită un cont IMAP: cu POP3 Wrapperul nu poate căuta din nou în căsuța poștală."/>
 		<lookup key="msgRestartTurnGameRunning" value="Închideți mai întâi {0}: un joc pornit ar salva peste tura reîncepută."/>
+		<lookup key="menuItemTurnHistory" value="Istoricul turelor"/>
+		<lookup key="msgTurnHistoryLoading" value="Se parcurge căsuța poștală..."/>
+		<lookup key="msgTurnHistoryOrder" value="Ordinea turelor: {0}"/>
+		<lookup key="msgTurnHistoryCame" value="A venit de la {0}"/>
+		<lookup key="msgTurnHistoryWent" value="Ați trimis-o către {0}"/>
+		<lookup key="buttonLoadTurn" value="Încarcă această tură"/>
+		<lookup key="msgLoadTurnConfirm" value="Încărcați &apos;{0}&apos; așa cum a venit pe {1} de la {2}? Înlocuiește salvarea jocului, iar tot ce ați făcut în tura actuală se pierde."/>
+		<lookup key="msgLoadTurnDone" value="&apos;{0}&apos; este încărcată așa cum a venit pe {1}."/>
+		<lookup key="msgLoadTurnFailed" value="&apos;{0}&apos; nu a putut fi încărcată: {1}"/>
+		<lookup key="msgTurnHistoryEmpty" value="Nu există e-mailuri cu &apos;{0}&apos; din ultimele {1} zile în căsuța poștală."/>
+		<lookup key="msgTurnHistoryFailed" value="Căsuța poștală nu a putut fi citită: {0}"/>
+		<lookup key="msgTurnHistoryImapOnly" value="Istoricul turelor necesită un cont IMAP: cu POP3, Wrapper nu poate parcurge căsuța poștală."/>
 		<lookup key="msgWrapperWhereIsTitle" value="Cine are tura?"/>
 		<lookup key="msgWrapperWhereIsAsked" value="Am întrebat {0} jucător(i) cine are &apos;{1}&apos;. Răspunsurile sosesc la următoarele verificări ale poștei."/>
 		<lookup key="msgWrapperWhereIsNobody" value="Nu se cunosc alți jucători pentru &apos;{0}&apos;."/>
@@ -3355,6 +3475,18 @@
 		<lookup key="msgRestartTurnFailed" value="Не удалось начать &apos;{0}&apos; заново: {1}"/>
 		<lookup key="msgRestartTurnImapOnly" value="Для повтора хода нужна учётная запись IMAP: с POP3 Wrapper не может снова просмотреть почтовый ящик."/>
 		<lookup key="msgRestartTurnGameRunning" value="Сначала закройте {0}: запущенная игра сохранится поверх начатого заново хода."/>
+		<lookup key="menuItemTurnHistory" value="История ходов"/>
+		<lookup key="msgTurnHistoryLoading" value="Просмотр почтового ящика..."/>
+		<lookup key="msgTurnHistoryOrder" value="Порядок ходов: {0}"/>
+		<lookup key="msgTurnHistoryCame" value="Пришёл от {0}"/>
+		<lookup key="msgTurnHistoryWent" value="Вы отправили его {0}"/>
+		<lookup key="buttonLoadTurn" value="Загрузить этот ход"/>
+		<lookup key="msgLoadTurnConfirm" value="Загрузить «{0}» в том виде, в каком он пришёл {1} от {2}? Он заменит сохранение игры, и всё, что вы сделали в текущем ходе, будет потеряно."/>
+		<lookup key="msgLoadTurnDone" value="«{0}» загружен в том виде, в каком он пришёл {1}."/>
+		<lookup key="msgLoadTurnFailed" value="Не удалось загрузить «{0}»: {1}"/>
+		<lookup key="msgTurnHistoryEmpty" value="В вашем почтовом ящике нет писем с «{0}» за последние {1} дн."/>
+		<lookup key="msgTurnHistoryFailed" value="Не удалось прочитать почтовый ящик: {0}"/>
+		<lookup key="msgTurnHistoryImapOnly" value="Для истории ходов нужна учётная запись IMAP: с POP3 Wrapper не может просмотреть ваш почтовый ящик."/>
 		<lookup key="msgWrapperWhereIsTitle" value="У кого ход?"/>
 		<lookup key="msgWrapperWhereIsAsked" value="Спросили игроков ({0}), у кого &apos;{1}&apos;. Ответы придут при следующих проверках почты."/>
 		<lookup key="msgWrapperWhereIsNobody" value="Другие игроки для &apos;{0}&apos; неизвестны."/>

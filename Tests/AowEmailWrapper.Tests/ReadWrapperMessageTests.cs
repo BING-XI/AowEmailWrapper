@@ -136,6 +136,12 @@ namespace AowEmailWrapper.Tests
             /// <summary>How many messages were downloaded whole.</summary>
             public int Downloads { get; private set; }
 
+            /// <summary>How many message structures were asked for.</summary>
+            public int Fetched { get; private set; }
+
+            /// <summary>Changes when the server renumbers the folder's messages.</summary>
+            public uint UidValidity { get; set; } = 1;
+
             public bool IsSeen(uint uid)
             {
                 return _messages.First(stored => stored.Uid == uid).Flags.HasFlag(MessageFlags.Seen);
@@ -190,6 +196,10 @@ namespace AowEmailWrapper.Tests
                     }
                     return parts;
                 }
+                if (entity is TextPart)
+                {
+                    return new BodyPartText(entity.ContentType, specifier) { ContentDisposition = entity.ContentDisposition };
+                }
                 return new BodyPartBasic(entity.ContentType, specifier) { ContentDisposition = entity.ContentDisposition };
             }
 
@@ -209,9 +219,17 @@ namespace AowEmailWrapper.Tests
                     case "Search" when parameters.Length == 2 && parameters[0] == typeof(SearchQuery):
                         return (IList<UniqueId>)_messages.Where(stored => Matches(stored, (SearchQuery)args[0])).Select(stored => new UniqueId(stored.Uid)).ToList();
 
+                    case "get_UidValidity":
+                        return UidValidity;
+
+                    case "Open":
+                        return (FolderAccess)args[0];
+
+
                     case "Fetch" when parameters[0] == typeof(IList<UniqueId>):
                         return (IList<IMessageSummary>)((IList<UniqueId>)args[0]).Select(uid =>
                         {
+                            Fetched++;
                             Stored stored = Find(uid);
                             return (IMessageSummary)new MessageSummary(0)
                             {
@@ -220,6 +238,8 @@ namespace AowEmailWrapper.Tests
                                 Headers = stored.Message.Headers,
                                 Envelope = EnvelopeOf(stored.Message),
                                 Body = Structure(stored.Message.Body),
+                                //As a server gives it: the beginning of the text, its line breaks folded into spaces
+                                PreviewText = string.Join(" ", (stored.Message.TextBody ?? string.Empty).Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)),
                                 InternalDate = new DateTimeOffset(stored.Delivered)
                             };
                         }).ToList();

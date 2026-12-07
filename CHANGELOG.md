@@ -8,6 +8,24 @@ release; CI publishes it when a `v<version>` tag is pushed (see "Releasing a ver
 - Under Wine on Linux, in KDE Plasma's Wayland session with more than one monitor, the tray menu opens at the
   tray icon. It opened where Plasma wrongly reported the click, often on another monitor.
 
+## 2.1.17
+
+- Playing from two computers, a desktop and a laptop say, with a Wrapper on each and one mailbox. Until now the
+  Wrapper that checked first downloaded a turn and marked its email as read, and the other never saw it; a turn
+  answered on one computer stayed waiting on the other. After each mail check the Wrapper now compares the read
+  turns in the inbox and the turns in the Sent folder with its Activity Log. A turn you have not answered that the
+  other computer downloaded is filed here as well, and a turn you answered there shows as *Sent* here. With IMAP
+  accounts whose sent mail is kept in the mailbox's Sent folder, as Gmail and Outlook do.
+- *Turn history* on the Activity Log's right-click menu lists a game's emails as your mailbox holds them, newest
+  first: when each turn came and from whom, when you sent yours and to whom, and the turn's number, under the
+  order the players take their turns in. It shows at a glance whose turn it is and where a game went wrong.
+- Going back a turn: in *Turn history*, pick the email an earlier turn came in and choose *Load this turn*. Its
+  save replaces the game's and the game shows as *Received* again, whatever happened since. Until now an earlier
+  turn could only be had by marking its email as unread, and a resent one was ignored once you had played on.
+
+Run `AowEmailWrapper-2.1.17-setup.exe` on Windows 10 or later, or let an installed Wrapper fetch it through
+*Check for updates* on the Settings tab. Accounts and settings carry over.
+
 ## 2.1.16
 
 - A copy of a game that can be reached by two paths is listed once on the Games tab. It was listed once per
