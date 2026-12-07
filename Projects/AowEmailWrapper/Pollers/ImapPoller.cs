@@ -508,6 +508,7 @@ namespace AowEmailWrapper.Pollers
         {
             public uint Validity;
             public UniqueId? UidNext;
+            public DateTime LastLook;
             public readonly HashSet<uint> Known = new HashSet<uint>();
             public readonly List<MailboxTurn> Turns = new List<MailboxTurn>();
         }
@@ -569,10 +570,14 @@ namespace AowEmailWrapper.Pollers
             }
             else
             {
-                query = query.And(SearchQuery.DeliveredAfter(DateTime.Now.Date.AddDays(-SyncRecentDays)));
+                //Back to the last look when that is longer ago: a computer asleep for two weeks, a connection long lost
+                DateTime since = DateTime.Now.Date.AddDays(-SyncRecentDays);
+                DateTime lastLook = view.LastLook.Date.AddDays(-1);
+                query = query.And(SearchQuery.DeliveredAfter(lastLook < since ? lastLook : since));
             }
 
             FolderView current = view;
+            DateTime began = DateTime.Now;
             List<UniqueId> fresh = folder.Search(query, token).Where(uid => !current.Known.Contains(uid.Id)).ToList();
             if (fresh.Count > 0)
             {
@@ -580,6 +585,7 @@ namespace AowEmailWrapper.Pollers
                 current.Turns.AddRange(ContactHistory.FindTurns(folder, fresh, outgoing, token));
                 current.Known.UnionWith(fresh.Select(uid => uid.Id));
             }
+            current.LastLook = began;
             return current.Turns;
         }
 
@@ -667,10 +673,17 @@ namespace AowEmailWrapper.Pollers
                 {
                     MimeMessage email = inbox.GetMessage(new UniqueId(turn.Uid), token);
                     bool recorded;
-                    if (ProcessEmailAttachments(email, out recorded) > 0 && recorded)
+                    int stored;
+                    ProcessEmailAttachments(email, out recorded, out stored, false);
+                    if (stored > 0 && recorded)
                     {
                         filed++;
                         Trace.TraceInformation("Turn {0} from {1}, already read (on another computer?), filed: the player has not answered it", turn.FileName, turn.From);
+                    }
+                    else
+                    {
+                        //Not tried again in this run, so said here: a resend of a turn answered since, or a save that could not be stored
+                        Trace.TraceWarning("Turn {0} from {1} looked owed but was not filed (stored {2}, recorded {3})", turn.FileName, turn.From, stored, recorded);
                     }
                 }
                 catch (OperationCanceledException)
@@ -688,6 +701,170 @@ namespace AowEmailWrapper.Pollers
                 RaiseTurnsRecovered(filed);
             }
             return filed;
+        }
+
+        #endregion
+
+        #region Turn history
+
+        /// <summary>How far back a game's emails are listed.</summary>
+        public const int HistoryDays = 120;
+
+        /// <summary>How many of a game's emails are listed, newest first, from each folder.</summary>
+        internal const int HistoryRows = 60;
+
+        /// <summary>
+        /// The emails of one game in the mailbox, received and sent, newest first: what the Activity Log's Turn
+        /// history shows. On a connection of its own, reading only. Null with <paramref name="error"/> when the
+        /// mailbox could not be read. <paramref name="players"/> are the game's other players, when known: the inbox
+        /// is then only searched for mail from them, which is what makes a busy mailbox quick to look through.
+        /// </summary>
+        public List<MailboxTurn> TurnHistory(string fileName, IEnumerable<string> players, out string error)
+        {
+            error = null;
+            if (!TryBeginConnectionWork())
+            {
+                error = "The Wrapper is closing";
+                return null;
+            }
+            try
+            {
+                using (ImapClient imap = new ImapClient())
+                {
+                    imap.Timeout = NETWORK_TIMEOUT_MS;
+                    imap.Connect(_host, _port, MailHelper.ToSecureSocketOptions(_sslType));
+                    MailHelper.Authenticate(imap, _username, _password, OAuthProvider);
+
+                    IMailFolder inbox = imap.Inbox;
+                    inbox.Open(FolderAccess.ReadOnly);
+                    IMailFolder sentFolder = null;
+                    try
+                    {
+                        sentFolder = imap.GetFolder(SpecialFolder.Sent);
+                    }
+                    catch (Exception)
+                    {
+                        //An account without the folder shows what came only
+                    }
+                    List<MailboxTurn> history = TurnHistory(inbox, sentFolder, fileName, players, CancellationToken.None);
+                    imap.Disconnect(true);
+                    return history;
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("Could not read the history of {0}: {1}", fileName, ex);
+                error = ex.Message;
+                return null;
+            }
+            finally
+            {
+                EndConnectionWork(false);
+            }
+        }
+
+        /// <summary>The game's emails of the last <see cref="HistoryDays"/> days in an open inbox and a Sent folder (which is opened here, and may be null).</summary>
+        internal List<MailboxTurn> TurnHistory(IMailFolder inbox, IMailFolder sentFolder, string fileName, IEnumerable<string> players, CancellationToken token)
+        {
+            string key = ContactHistory.GameKey(fileName);
+            SearchQuery recent = SearchQuery.DeliveredAfter(DateTime.Now.Date.AddDays(-HistoryDays));
+            HashSet<string> own = new HashSet<string>(OwnAddresses ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+
+            List<string> from = (players ?? Enumerable.Empty<string>())
+                .Where(address => !string.IsNullOrWhiteSpace(address) && !own.Contains(address.Trim()))
+                .Select(address => address.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            SearchQuery received = from.Count == 0
+                ? recent
+                : recent.And(from.Select(address => (SearchQuery)SearchQuery.FromContains(address)).Aggregate((left, right) => left.Or(right)));
+
+            //A copy of the player's own turn in the inbox (BCC myself) is in the Sent folder as well
+            List<MailboxTurn> history = ContactHistory.GameHistory(inbox, received, false, key, HistoryRows, token)
+                .Where(turn => !own.Contains(turn.From ?? string.Empty))
+                .ToList();
+
+            if (sentFolder != null && sentFolder != inbox)
+            {
+                try
+                {
+                    sentFolder.Open(FolderAccess.ReadOnly, token);
+                    history.AddRange(ContactHistory.GameHistory(sentFolder, recent, true, key, HistoryRows, token));
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceWarning("Could not look through the Sent folder for {0}: {1}", fileName, ex.Message);
+                }
+            }
+
+            return history.OrderByDescending(turn => turn.Date).ToList();
+        }
+
+        /// <summary>
+        /// Downloads one received email of a game again and files its save as the waiting turn, whatever the game's
+        /// line says: how a player goes back to an earlier turn. Nothing in the mailbox is changed.
+        /// </summary>
+        public RestartResult LoadTurn(uint uid, string fileName, out string error)
+        {
+            error = null;
+            if (!TryBeginConnectionWork())
+            {
+                error = "The Wrapper is closing";
+                return RestartResult.Failed;
+            }
+            try
+            {
+                using (ImapClient imap = new ImapClient())
+                {
+                    imap.Timeout = NETWORK_TIMEOUT_MS;
+                    imap.Connect(_host, _port, MailHelper.ToSecureSocketOptions(_sslType));
+                    MailHelper.Authenticate(imap, _username, _password, OAuthProvider);
+
+                    IMailFolder inbox = imap.Inbox;
+                    inbox.Open(FolderAccess.ReadOnly);
+                    RestartResult result = LoadTurn(inbox, uid, fileName, CancellationToken.None);
+                    imap.Disconnect(true);
+                    return result;
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("Could not load {0} from message {1}: {2}", fileName, uid, ex);
+                error = ex.Message;
+                return RestartResult.Failed;
+            }
+            finally
+            {
+                EndConnectionWork(false);
+            }
+        }
+
+        internal RestartResult LoadTurn(IMailFolder inbox, uint uid, string fileName, CancellationToken token)
+        {
+            MimeMessage email = inbox.GetMessage(new UniqueId(uid), token);
+            string key = ContactHistory.GameKey(fileName);
+            //The number was read a moment ago from this mailbox; a message of another game means it has been renumbered since
+            if (email == null || !MailHelper.GetAttachments(email).Any(part => !string.IsNullOrEmpty(part.FileName) && ASGFileInfo.IsAsg(part.FileName) && ContactHistory.GameKey(part.FileName) == key))
+            {
+                Trace.TraceInformation("Load {0}: message {1} does not carry it", fileName, uid);
+                return RestartResult.NotFound;
+            }
+
+            bool recorded;
+            int stored;
+            ProcessEmailAttachments(email, out recorded, out stored, true);
+            if (stored > 0 && recorded)
+            {
+                //Not offered to the player again as a turn another computer downloaded
+                _syncTried.Add(uid);
+                Trace.TraceInformation("Loaded {0} from the email of {1:u} from {2}", fileName, email.Date, MailHelper.GetFromAddress(email));
+                return RestartResult.Restarted;
+            }
+            return RestartResult.Failed;
         }
 
         #endregion

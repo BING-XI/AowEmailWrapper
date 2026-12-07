@@ -26,6 +26,12 @@ namespace AowEmailWrapper.Helpers
         /// <summary>Whom a message from the Sent folder went to, separated by ';'; null for a received one.</summary>
         public string Recipients { get; set; }
 
+        /// <summary>The game's turn as the email's text gives it; only looked up for a game's history, else null.</summary>
+        public string TurnNumber { get; set; }
+
+        /// <summary>True for a message from the Sent folder.</summary>
+        public bool Outgoing { get; set; }
+
         /// <summary>The game the file belongs to, ignoring the game's own truncation of the name at a dot.</summary>
         public string GameKey
         {
@@ -228,6 +234,7 @@ namespace AowEmailWrapper.Helpers
                         Date = summary.Envelope.Date ?? summary.InternalDate ?? DateTimeOffset.MinValue,
                         From = AddressesOf(summary.Envelope, false).FirstOrDefault() ?? string.Empty,
                         Arrived = summary.InternalDate,
+                        Outgoing = outgoing,
                         Recipients = outgoing ? string.Join(ConfigFramework.ActivityList.AddressSeparator.ToString(), AddressesOf(summary.Envelope, true)) : null
                     });
                 }
@@ -321,6 +328,62 @@ namespace AowEmailWrapper.Helpers
         {
             List<MailboxTurn> turns = new List<MailboxTurn>();
             Collect(folder, uids, outgoing, new HashSet<string>(StringComparer.OrdinalIgnoreCase), turns, token);
+            return turns;
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex TurnLine =
+            new System.Text.RegularExpressions.Regex(@"\bTurn:\s*(\d+)\b(?!\s*;)");
+
+        /// <summary>
+        /// The turn an email's text names in its heading ("Turn: 12"), or null. The lines of the turn log below the
+        /// heading name turns too, each followed by who played it ("Turn: 11; someone@..."), and do not count. The
+        /// text may have its line breaks folded away, as a server's preview of it has.
+        /// </summary>
+        public static string TurnNumberIn(string bodyText)
+        {
+            System.Text.RegularExpressions.Match match = TurnLine.Match(bodyText ?? string.Empty);
+            return match.Success ? match.Groups[1].Value : null;
+        }
+
+        /// <summary>
+        /// The emails of one game among those a search finds in a folder, newest first, at most
+        /// <paramref name="max"/>, each with the turn its text names. Only the beginning of the text of those few
+        /// is downloaded, in one request, never a save game.
+        /// </summary>
+        public static List<MailboxTurn> GameHistory(IMailFolder folder, SearchQuery query, bool outgoing, string gameKey, int max, CancellationToken token)
+        {
+            List<MailboxTurn> turns = FindTurns(folder, folder.Search(query, token), outgoing, token)
+                .Where(turn => turn.GameKey == gameKey)
+                .OrderByDescending(turn => turn.Date)
+                .Take(max)
+                .ToList();
+            if (turns.Count == 0)
+            {
+                return turns;
+            }
+
+            try
+            {
+                Dictionary<uint, MailboxTurn> byUid = turns.ToDictionary(turn => turn.Uid);
+                List<UniqueId> uids = turns.Select(turn => new UniqueId(turn.Uid)).ToList();
+                foreach (IMessageSummary summary in folder.Fetch(uids, MessageSummaryItems.UniqueId | MessageSummaryItems.PreviewText, token))
+                {
+                    MailboxTurn turn;
+                    if (byUid.TryGetValue(summary.UniqueId.Id, out turn))
+                    {
+                        turn.TurnNumber = TurnNumberIn(summary.PreviewText);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                //The history is still worth showing without the turn numbers
+                Trace.TraceWarning("Could not read the turn numbers of {0}: {1}", gameKey, ex.Message);
+            }
             return turns;
         }
 

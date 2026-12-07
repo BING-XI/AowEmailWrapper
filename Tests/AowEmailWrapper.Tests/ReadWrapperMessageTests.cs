@@ -196,6 +196,10 @@ namespace AowEmailWrapper.Tests
                     }
                     return parts;
                 }
+                if (entity is TextPart)
+                {
+                    return new BodyPartText(entity.ContentType, specifier) { ContentDisposition = entity.ContentDisposition };
+                }
                 return new BodyPartBasic(entity.ContentType, specifier) { ContentDisposition = entity.ContentDisposition };
             }
 
@@ -218,6 +222,10 @@ namespace AowEmailWrapper.Tests
                     case "get_UidValidity":
                         return UidValidity;
 
+                    case "Open":
+                        return (FolderAccess)args[0];
+
+
                     case "Fetch" when parameters[0] == typeof(IList<UniqueId>):
                         return (IList<IMessageSummary>)((IList<UniqueId>)args[0]).Select(uid =>
                         {
@@ -230,6 +238,8 @@ namespace AowEmailWrapper.Tests
                                 Headers = stored.Message.Headers,
                                 Envelope = EnvelopeOf(stored.Message),
                                 Body = Structure(stored.Message.Body),
+                                //As a server gives it: the beginning of the text, its line breaks folded into spaces
+                                PreviewText = string.Join(" ", (stored.Message.TextBody ?? string.Empty).Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)),
                                 InternalDate = new DateTimeOffset(stored.Delivered)
                             };
                         }).ToList();

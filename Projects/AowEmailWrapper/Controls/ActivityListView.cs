@@ -39,7 +39,9 @@ namespace AowEmailWrapper.Controls
         private const string ProbablyWithFallback = "probably with {0}";
         private ToolStripMenuItem _whereIsMenuItem;
         private const string Menu_RestartTurn_Tag = "menuItemRestartTurn";
+        private const string Menu_TurnHistory_Tag = "menuItemTurnHistory";
         private ToolStripMenuItem _restartMenuItem;
+        private ToolStripMenuItem _historyMenuItem;
         private const string Menu_MarkPaused_Tag = "menuItemMarkPaused";
         private const string MarkPausedFallback = "Mark as &Paused";
         private const string ResumeKey = "menuItemResume";
@@ -61,6 +63,7 @@ namespace AowEmailWrapper.Controls
         public ActivityListViewEventHandler OnWhereIs;
         /// <summary>Restart turn: the waiting turn is to be downloaded again from the email it came in.</summary>
         public ActivityListViewEventHandler OnRestartTurn;
+        public ActivityListViewEventHandler OnTurnHistory;
 
         /// <summary>Used to name the copy a game lives in and to offer the other copies under Move to.</summary>
         public AowGameManager GameManager { get; set; }
@@ -459,8 +462,13 @@ namespace AowEmailWrapper.Controls
             _moveToMenuItem = new ToolStripMenuItem();
             _whereIsMenuItem = new ToolStripMenuItem();
             _restartMenuItem = new ToolStripMenuItem();
+            _historyMenuItem = new ToolStripMenuItem();
 
-            _contextMenu.Items.AddRange(new ToolStripMenuItem[] { _resendMenuItem, _moveToMenuItem, _whereIsMenuItem, _restartMenuItem, _pauseMenuItem, markEnded, markSent, remove });
+            _contextMenu.Items.AddRange(new ToolStripMenuItem[] { _resendMenuItem, _moveToMenuItem, _whereIsMenuItem, _historyMenuItem, _restartMenuItem, _pauseMenuItem, markEnded, markSent, remove });
+
+            _historyMenuItem.Text = Translator.Translate(Menu_TurnHistory_Tag);
+            _historyMenuItem.Tag = Menu_TurnHistory_Tag;
+            _historyMenuItem.Click += menuItemClickEvent;
 
             _restartMenuItem.Text = Translator.Translate(Menu_RestartTurn_Tag);
             _restartMenuItem.Tag = Menu_RestartTurn_Tag;
@@ -553,6 +561,12 @@ namespace AowEmailWrapper.Controls
                             OnWhereIs(this, selected);
                         }
                         break;
+                    case Menu_TurnHistory_Tag:
+                        if (OnTurnHistory != null && CanShowHistory(selected))
+                        {
+                            OnTurnHistory(this, selected);
+                        }
+                        break;
                     case Menu_RestartTurn_Tag:
                         if (OnRestartTurn != null && CanRestart(selected))
                         {
@@ -567,6 +581,12 @@ namespace AowEmailWrapper.Controls
         /// Restart turn is for one game whose turn waits for the player. A turn already sent is not offered: playing it
         /// again would send the next player a second, different turn.
         /// </summary>
+        /// <summary>One game at a time has its emails listed.</summary>
+        internal static bool CanShowHistory(IList<Activity> selected)
+        {
+            return selected != null && selected.Count == 1 && selected[0] != null && !string.IsNullOrEmpty(selected[0].FileName);
+        }
+
         internal static bool CanRestart(IList<Activity> selected)
         {
             return selected != null && selected.Count == 1 && selected[0] != null &&
@@ -594,6 +614,7 @@ namespace AowEmailWrapper.Controls
             _resendMenuItem.Enabled = resend;
 
             _restartMenuItem.Enabled = CanRestart(GetSelectedActivities());
+            _historyMenuItem.Enabled = CanShowHistory(GetSelectedActivities());
 
             //Only a turn that has left this player can be somewhere else
             _whereIsMenuItem.Enabled = enabled && GetSelectedActivities().All(activity => activity.Status.Equals(ActivityState.Sent) && TurnQuery.PlayersToAsk(activity, null).Count > 0);

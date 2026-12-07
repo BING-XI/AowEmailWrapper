@@ -368,8 +368,20 @@ namespace AowEmailWrapper.Pollers
         /// </summary>
         protected int ProcessEmailAttachments(MimeMessage email, out bool recorded)
         {
+            int stored;
+            return ProcessEmailAttachments(email, out recorded, out stored, false);
+        }
+
+        /// <summary>
+        /// As above. <paramref name="stored"/> is how many of the save games were handed to the game's folder: fewer
+        /// than were found when one was a resend of a turn the player has answered since, which is left out unless
+        /// <paramref name="evenIfAnswered"/> says the player asked for that very turn.
+        /// </summary>
+        protected int ProcessEmailAttachments(MimeMessage email, out bool recorded, out int stored, bool evenIfAnswered)
+        {
             int count = 0;
             recorded = true;
+            stored = 0;
 
             try
             {
@@ -393,7 +405,7 @@ namespace AowEmailWrapper.Pollers
                                     //the game's file with the old turn and show it as waiting again
                                     DateTimeOffset? firstSent = ResendHelper.ResentOf(email);
                                     Func<string, DateTimeOffset, bool> answered = IsAnsweredResend;
-                                    if (firstSent.HasValue && answered != null && answered(theASG.FileNameTrue, firstSent.Value))
+                                    if (!evenIfAnswered && firstSent.HasValue && answered != null && answered(theASG.FileNameTrue, firstSent.Value))
                                     {
                                         Trace.TraceInformation("Resend of {0} from {1}, first sent {2:u}, ignored: the turn was answered since", theASG.FileNameTrue, sender, firstSent.Value);
                                         continue;
@@ -403,6 +415,7 @@ namespace AowEmailWrapper.Pollers
                                     {
                                         recorded = false;
                                     }
+                                    stored++;
 
                                     TurnLogger.SaveLog(theASG.FileNameTrue, bodyText);
                                 }

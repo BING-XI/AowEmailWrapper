@@ -191,6 +191,39 @@ namespace AowEmailWrapper.Tests
 
         #endregion
 
+        #region A turn loaded again on purpose
+
+        [Fact]
+        public void An_earlier_turn_loaded_on_purpose_stays_waiting_though_the_mailbox_shows_the_game_answered()
+        {
+            //The players went back: the turn of ten days ago is loaded again now, after two rounds since
+            ActivityList log = Log(ActivityState.Received, Now.AddMinutes(-30));
+            MailboxSync mailbox = Mailbox(
+                new[] { Came(1, DaysAgo(10)), Came(2, DaysAgo(3)) },
+                new[] { Went(1, DaysAgo(9)), Went(2, DaysAgo(2)) });
+
+            TurnSync.Plan plan = Decide(log, mailbox);
+
+            Assert.Empty(plan.Answered);
+            Assert.Empty(plan.ToFile);
+        }
+
+        [Fact]
+        public void An_earlier_turn_loaded_on_purpose_is_not_replaced_by_the_newest_one_owed()
+        {
+            ActivityList log = Log(ActivityState.Received, Now.AddMinutes(-30));
+            MailboxSync mailbox = Mailbox(
+                new[] { Came(1, DaysAgo(10)), Came(2, DaysAgo(3)) },
+                new[] { Went(1, DaysAgo(9)) });
+
+            TurnSync.Plan plan = Decide(log, mailbox);
+
+            Assert.Empty(plan.Answered);
+            Assert.Empty(plan.ToFile);
+        }
+
+        #endregion
+
         #region A game this install has no line for
 
         [Fact]
@@ -348,13 +381,24 @@ namespace AowEmailWrapper.Tests
             }
         }
 
-        private static MimeMessage TurnEmail(string from, string fileName = Game)
+        private static MimeMessage TurnEmail(string from, string fileName = Game, int turn = 0, DateTimeOffset? date = null)
         {
             MimeMessage message = new MimeMessage();
             message.From.Add(MailboxAddress.Parse(from));
             message.To.Add(MailboxAddress.Parse(from == Me ? Opponent : Me));
             message.Subject = "AoW email game";
-            BodyBuilder body = new BodyBuilder { TextBody = "Age of Wonders email game" };
+            if (date.HasValue)
+            {
+                message.Date = date.Value;
+            }
+            string text = "Age of Wonders email game";
+            if (turn > 0)
+            {
+                //As the game and the Wrapper's turn log write it: the heading names the turn, the log's lines earlier ones
+                text = "Age of Wonders email game\r\n--------\r\nName: Swolterwood\r\nMap: Swolterwood\r\nTurn: " + turn +
+                    "\r\n\r\nTurn Log\r\n--------\r\n\r\nTurn: " + (turn - 1) + "; " + Opponent + "; 2026-11-17T14:10:08; 43 minutes\r\n";
+            }
+            BodyBuilder body = new BodyBuilder { TextBody = text };
             body.Attachments.Add(fileName, new byte[] { 2, 2, 2, 2 });
             message.Body = body.ToMessageBody();
             return message;
@@ -503,6 +547,18 @@ namespace AowEmailWrapper.Tests
 
                     _output.WriteLine("{0}: {1} read turn(s), {2} sent turn(s); first look {3} ms, a later look {4} ms, all {5} ms",
                         account.Name, mailbox.Received.Count, mailbox.Sent.Count, first, again, watch.ElapsedMilliseconds);
+                    //The newest turns of each game with a line that is not ended, as the mailbox holds them
+                    foreach (Activity line in log.Activities.Where(activity => activity.Status != ActivityState.Ended))
+                    {
+                        string key = ContactHistory.GameKey(line.FileName);
+                        _output.WriteLine("  {0}: line {1} of {2:u}", line.FileName, line.Status, new DateTime(long.Parse(line.DateTicks), DateTimeKind.Local).ToUniversalTime());
+                        foreach (var entry in mailbox.Received.Where(turn => turn.GameKey == key).Select(turn => new { Turn = turn, Way = "came" })
+                            .Concat(mailbox.Sent.Where(turn => turn.GameKey == key).Select(turn => new { Turn = turn, Way = "went" }))
+                            .OrderByDescending(entry => entry.Turn.Date).Take(6))
+                        {
+                            _output.WriteLine("      {0} {1:u} uid {2} {3}", entry.Way, entry.Turn.Date.ToUniversalTime(), entry.Turn.Uid, entry.Way == "came" ? "from " + entry.Turn.From : "to " + entry.Turn.Recipients);
+                        }
+                    }
                     foreach (MailboxTurn turn in plan.ToFile)
                     {
                         _output.WriteLine("  to file: {0}, came {1:u}", turn, turn.Arrived);
@@ -541,6 +597,210 @@ namespace AowEmailWrapper.Tests
                     Assert.True(rounds[0].Sent.Count > 0);
                     _output.WriteLine("{0}: the checker's round took {1} ms, the next one {2} ms", account.Name, first, second);
                     imap.Disconnect(true);
+                }
+            }
+        }
+
+        [Fact]
+        public void A_later_look_goes_back_to_the_last_one_when_that_is_longer_ago_than_the_usual_days()
+        {
+            //The computer slept for two weeks; another computer read a turn ten days ago
+            DateTime now = DateTime.Now;
+            FakeInbox inbox = FakeInbox.Create();
+            inbox.Add(1, TurnEmail(Opponent), seen: true, now.AddDays(-40));
+            ImapPoller poller = Poller(e => { });
+            ImapPoller.FolderView view = null;
+            poller.ReadTurns(inbox.Folder, ref view, false, CancellationToken.None);
+            inbox.Add(2, TurnEmail(Opponent, "Second.asg"), seen: true, now.AddDays(-10));
+
+            view.LastLook = now.AddDays(-14);
+            List<MailboxTurn> turns = poller.ReadTurns(inbox.Folder, ref view, false, CancellationToken.None);
+
+            Assert.Equal(new uint[] { 1, 2 }, turns.Select(turn => turn.Uid).ToArray());
+            Assert.True(view.LastLook > now.AddMinutes(-1));
+        }
+
+        [Fact]
+        public void A_resend_of_a_turn_answered_since_is_neither_filed_nor_announced()
+        {
+            MimeMessage resend = TurnEmail(Opponent);
+            resend.Date = DateTimeOffset.Now.AddDays(-2);
+            ResendHelper.Renew(resend);
+            FakeInbox inbox = FakeInbox.Create();
+            inbox.Add(5, resend, seen: true, DateTime.Now.AddDays(-1));
+            int offered = 0;
+            ImapPoller poller = Poller(e => { offered++; e.Recorded = true; });
+            poller.IsAnsweredResend = (fileName, firstSent) => true;
+            List<int> announced = new List<int>();
+            poller.OnTurnsRecovered += (sender, count) => announced.Add(count);
+
+            int filed = poller.FileOwedTurns(inbox.Folder, new[] { new MailboxTurn { Uid = 5, FileName = Game, From = Opponent } }, CancellationToken.None);
+
+            Assert.Equal(0, filed);
+            Assert.Equal(0, offered);
+            Assert.Empty(announced);
+        }
+
+        #region Turn history
+
+        [Theory]
+        [InlineData("Age of Wonders email game\r\n----\r\nName: X\r\nMap: Y\r\nTurn: 23\r\n\r\nTurn Log\r\n----\r\nTurn: 22; a@example.com; 2026-11-17T14:10:08; 43 minutes", "23")]
+        [InlineData("Turn: 7\n", "7")]
+        [InlineData("Age of Wonders email game ---- Name: X Map: Y Turn: 23 Players: A at a@example.com Turn Log ---- Turn: 22; a@example.com; 2026-11-17T14:10:08; 43 minutes", "23")]
+        [InlineData("Name: Last Turn: the return Map: Y Turn: 5", "5")]
+        [InlineData("No heading here\r\nTurn: 22; a@example.com; 2026-11-17T14:10:08; 43 minutes", null)]
+        [InlineData("", null)]
+        [InlineData(null, null)]
+        public void The_turn_is_read_from_the_heading_of_an_emails_text(string body, string expected)
+        {
+            Assert.Equal(expected, ContactHistory.TurnNumberIn(body));
+        }
+
+        [Fact]
+        public void A_games_history_lists_what_came_and_what_went_newest_first_with_the_turns()
+        {
+            DateTimeOffset now = DateTimeOffset.Now;
+            FakeInbox inbox = FakeInbox.Create();
+            inbox.Add(1, TurnEmail(Opponent, turn: 4, date: now.AddDays(-9)), seen: true, now.AddDays(-9).LocalDateTime);
+            inbox.Add(2, TurnEmail(Opponent, "Another game.asg", turn: 9, date: now.AddDays(-5)), seen: true, now.AddDays(-5).LocalDateTime);
+            inbox.Add(3, TurnEmail(Opponent, turn: 5, date: now.AddDays(-3)), seen: false, now.AddDays(-3).LocalDateTime);
+            //BCC myself: the player's own turn shows in the inbox too, and is listed once, from the Sent folder
+            inbox.Add(4, TurnEmail(Me, turn: 4, date: now.AddDays(-8)), seen: true, now.AddDays(-8).LocalDateTime);
+            inbox.Add(5, TurnEmail(Opponent, turn: 1, date: now.AddDays(-ImapPoller.HistoryDays - 5)), seen: true, now.AddDays(-ImapPoller.HistoryDays - 5).LocalDateTime);
+            FakeInbox sent = FakeInbox.Create();
+            sent.Add(1, TurnEmail(Me, turn: 4, date: now.AddDays(-8)), seen: true, now.AddDays(-8).LocalDateTime);
+            ImapPoller poller = Poller(e => { });
+            poller.OwnAddresses = new[] { Me };
+
+            List<MailboxTurn> history = poller.TurnHistory(inbox.Folder, sent.Folder, Game, new[] { Me, Opponent }, CancellationToken.None);
+
+            Assert.Equal(new[] { "came 3 turn 5", "went 1 turn 4", "came 1 turn 4" },
+                history.Select(turn => (turn.Outgoing ? "went " : "came ") + turn.Uid + " turn " + turn.TurnNumber).ToArray());
+            Assert.Equal(Opponent, history[1].Recipients);
+            Assert.Equal(Opponent, history[0].From);
+            Assert.Equal(0, inbox.Downloads);
+        }
+
+        [Fact]
+        public void A_history_without_a_Sent_folder_lists_what_came()
+        {
+            DateTimeOffset now = DateTimeOffset.Now;
+            FakeInbox inbox = FakeInbox.Create();
+            inbox.Add(1, TurnEmail(Opponent, turn: 4, date: now.AddDays(-9)), seen: true, now.AddDays(-9).LocalDateTime);
+
+            List<MailboxTurn> history = Poller(e => { }).TurnHistory(inbox.Folder, null, Game, null, CancellationToken.None);
+
+            Assert.Equal(1u, Assert.Single(history).Uid);
+        }
+
+        [Fact]
+        public void With_the_players_known_only_their_mail_is_looked_through()
+        {
+            DateTimeOffset now = DateTimeOffset.Now;
+            FakeInbox inbox = FakeInbox.Create();
+            inbox.Add(1, TurnEmail(Opponent, turn: 4, date: now.AddDays(-9)), seen: true, now.AddDays(-9).LocalDateTime);
+            inbox.Add(2, Letter(), seen: true, now.AddDays(-2).LocalDateTime);
+            MimeMessage stranger = TurnEmail("stranger@example.com", turn: 5, date: now.AddDays(-1));
+            inbox.Add(3, stranger, seen: true, now.AddDays(-1).LocalDateTime);
+
+            List<MailboxTurn> history = Poller(e => { }).TurnHistory(inbox.Folder, null, Game, new[] { Opponent }, CancellationToken.None);
+
+            Assert.Equal(1u, Assert.Single(history).Uid);
+        }
+
+        [Fact]
+        public void An_earlier_turn_is_loaded_from_its_email_even_as_a_resend_answered_since()
+        {
+            //Going back a turn: the old turn is wanted again, though the player has played on since
+            MimeMessage old = TurnEmail(Opponent);
+            old.Date = DateTimeOffset.Now.AddDays(-9);
+            ResendHelper.Renew(old);
+            FakeInbox inbox = FakeInbox.Create();
+            inbox.Add(1, old, seen: true, DateTime.Now.AddDays(-9));
+            List<AowGameSavedEventArgs> recorded = new List<AowGameSavedEventArgs>();
+            ImapPoller poller = Poller(e => { e.Recorded = true; recorded.Add(e); });
+            poller.IsAnsweredResend = (fileName, firstSent) => true;
+
+            ImapPoller.RestartResult result = poller.LoadTurn(inbox.Folder, 1, Game, CancellationToken.None);
+
+            Assert.Equal(ImapPoller.RestartResult.Restarted, result);
+            Assert.Equal(Opponent, Assert.Single(recorded).Sender);
+            Assert.Equal(new byte[] { 2, 2, 2, 2 }, File.ReadAllBytes(Path.Combine(_holding, Game)));
+            //The mailbox is left as it was
+            Assert.True(inbox.IsSeen(1));
+            //And the sync does not hand the same email to the player a second time
+            Assert.Equal(0, poller.FileOwedTurns(inbox.Folder, new[] { new MailboxTurn { Uid = 1, FileName = Game, From = Opponent } }, CancellationToken.None));
+        }
+
+        [Fact]
+        public void An_email_of_another_game_is_not_loaded()
+        {
+            FakeInbox inbox = FakeInbox.Create();
+            inbox.Add(1, TurnEmail(Opponent, "Another game.asg"), seen: true, DateTime.Now.AddDays(-1));
+            int offered = 0;
+
+            ImapPoller.RestartResult result = Poller(e => offered++).LoadTurn(inbox.Folder, 1, Game, CancellationToken.None);
+
+            Assert.Equal(ImapPoller.RestartResult.NotFound, result);
+            Assert.Equal(0, offered);
+        }
+
+        #endregion
+
+        /// <summary>
+        /// Against the real accounts, reading only: the history of each game that is not ended, as the Turn history
+        /// window lists it. With AOW_HISTORY_PNG set, the window of the first game is drawn to that file.
+        /// </summary>
+        [LiveFact]
+        public void Every_game_in_play_has_its_history_read()
+        {
+            string folder = Path.Combine(TestEnvironment.RealAppData, "AowEmailWrapper");
+            Config config = FileHelper.LoadXmlFile<Config>(Path.Combine(folder, "Config", "config.xml"));
+            ActivityList log = FileHelper.LoadXmlFile<ActivityList>(Path.Combine(folder, "ActivityLog", "activity.xml"));
+            string picture = Environment.GetEnvironmentVariable("AOW_HISTORY_PNG");
+
+            foreach (AccountConfigValues account in config.AccountsList.Accounts)
+            {
+                PollingConfigValues polling = account.PollingConfig;
+                if (polling == null || polling.EmailType != EmailType.IMAP || MicrosoftOAuth.IsProvider(account.OAuthProvider))
+                {
+                    continue;
+                }
+                AowGameManager games = new AowGameManager(_holding, new AowGame[0], null);
+                ImapPoller poller = new ImapPoller(polling.Server, polling.Port, polling.SSLType, polling.Username, polling.PasswordTrue, 10, EmailSaveFolder.EmailIn, games);
+                poller.OAuthProvider = account.OAuthProvider;
+                poller.OwnAddresses = new[] { polling.Username };
+
+                foreach (Activity line in log.Activities.Where(activity => activity.Status != ActivityState.Ended && activity.AccountName == account.Name))
+                {
+                    System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+                    string error;
+                    List<MailboxTurn> history = poller.TurnHistory(line.FileName, (line.Players ?? string.Empty).Split(';'), out error);
+                    Assert.True(history != null, error);
+                    _output.WriteLine("{0}: {1} email(s) in {2} ms; players {3}", line.FileName, history.Count, watch.ElapsedMilliseconds, line.Players);
+                    foreach (MailboxTurn turn in history.Take(8))
+                    {
+                        _output.WriteLine("   {0:u} turn {1} {2}", turn.Date.ToUniversalTime(), turn.TurnNumber, turn.Outgoing ? "went to " + turn.Recipients : "came from " + turn.From);
+                    }
+
+                    if (!string.IsNullOrEmpty(picture))
+                    {
+                        AowEmailWrapper.Localization.Translator.SetLanguage(AowEmailWrapper.Localization.Translator.DefaultLanguageCode, LocalizationTests.Load());
+                        using (AowEmailWrapper.Controls.TurnHistoryDialog dialog = new AowEmailWrapper.Controls.TurnHistoryDialog(line.FileName, (line.Players ?? string.Empty).Split(';')))
+                        {
+                            dialog.StartPosition = System.Windows.Forms.FormStartPosition.Manual;
+                            dialog.Location = new System.Drawing.Point(-3000, -3000);
+                            dialog.Show();
+                            dialog.ShowHistory(history, "none");
+                            System.Windows.Forms.Application.DoEvents();
+                            using (System.Drawing.Bitmap image = new System.Drawing.Bitmap(dialog.Width, dialog.Height))
+                            {
+                                dialog.DrawToBitmap(image, new System.Drawing.Rectangle(0, 0, dialog.Width, dialog.Height));
+                                image.Save(picture, System.Drawing.Imaging.ImageFormat.Png);
+                            }
+                        }
+                        picture = null;
+                    }
                 }
             }
         }

@@ -83,6 +83,13 @@ namespace AowEmailWrapper
         private const string RestartTurnFailedKey = "msgRestartTurnFailed";
         private const string RestartTurnImapOnlyKey = "msgRestartTurnImapOnly";
         private const string RestartTurnGameRunningKey = "msgRestartTurnGameRunning";
+        private const string TurnHistoryTitleKey = "menuItemTurnHistory";
+        private const string TurnHistoryEmptyKey = "msgTurnHistoryEmpty";
+        private const string TurnHistoryFailedKey = "msgTurnHistoryFailed";
+        private const string TurnHistoryImapOnlyKey = "msgTurnHistoryImapOnly";
+        private const string LoadTurnConfirmKey = "msgLoadTurnConfirm";
+        private const string LoadTurnDoneKey = "msgLoadTurnDone";
+        private const string LoadTurnFailedKey = "msgLoadTurnFailed";
         private const string WrapperProbablyWithKey = "msgWrapperProbablyWith";
         private const string WrapperProbablyWithYouSentKey = "msgWrapperProbablyWithYouSent";
         private const string WrapperProbablyWithFallback = "{0} probably has '{1}': {2} sent it to them on {3}, and they have not answered.";
@@ -1122,6 +1129,7 @@ namespace AowEmailWrapper
             activityListView.OnMoveTo += new ActivityMoveEventHandler(ActivityListViewMoveTo);
             activityListView.OnWhereIs += new ActivityListViewEventHandler(ActivityListViewWhereIs);
             activityListView.OnRestartTurn += new ActivityListViewEventHandler(ActivityListViewRestartTurn);
+            activityListView.OnTurnHistory += new ActivityListViewEventHandler(ActivityListViewTurnHistory);
         }
 
         private void ShutDown(object sender, EventArgs e)
@@ -2618,6 +2626,111 @@ namespace AowEmailWrapper
                 string error;
                 ImapPoller.RestartResult result = poller.RestartTurn(fileName, senders, recorded, out error);
                 PostToWindow(() => RestartTurnFinished(fileName, result, error, title));
+            });
+        }
+
+        /// <summary>
+        /// Turn history on the Activity Log: the game's emails as the mailbox holds them, under the players' turn
+        /// order, with a received one loadable as the waiting turn. The mailbox is read off the window's thread
+        /// while the dialog already shows.
+        /// </summary>
+        private void ActivityListViewTurnHistory(object sender, List<Activity> activities)
+        {
+            if (!ActivityListView.CanShowHistory(activities))
+            {
+                return;
+            }
+            Activity activity = activities[0];
+            string title = Translator.Translate(TurnHistoryTitleKey).Replace("&", string.Empty);
+
+            ImapPoller poller = RestartPoller(activity);
+            if (poller == null)
+            {
+                MessageBox.Show(this, Translator.Translate(TurnHistoryImapOnlyKey), title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            string fileName = activity.FileName;
+            IEnumerable<string> players = (activity.Players ?? string.Empty).Split(ActivityList.AddressSeparator);
+            //Whoever may have sent a turn of this game: its players, and for a line from before players were kept, its sender
+            List<string> senders = string.Join(ActivityList.AddressSeparator.ToString(), activity.Players, activity.Sender, activity.Recipients)
+                .Split(ActivityList.AddressSeparator)
+                .Select(address => address.Trim())
+                .Where(address => address.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            using (TurnHistoryDialog dialog = new TurnHistoryDialog(fileName, players))
+            {
+                dialog.LoadRequested += turn => LoadTurnFromHistory(dialog, activity, poller, turn, title);
+                Task.Run(() =>
+                {
+                    string error;
+                    List<MailboxTurn> history = poller.TurnHistory(fileName, senders, out error);
+                    PostToWindow(() =>
+                    {
+                        if (dialog.IsDisposed)
+                        {
+                            return;
+                        }
+                        if (history == null)
+                        {
+                            dialog.ShowHistory(null, Translator.Translate(TurnHistoryFailedKey, error ?? string.Empty));
+                        }
+                        else
+                        {
+                            dialog.ShowHistory(history, Translator.Translate(TurnHistoryEmptyKey, fileName, ImapPoller.HistoryDays.ToString()));
+                        }
+                    });
+                });
+                dialog.ShowDialog(this);
+            }
+        }
+
+        private void LoadTurnFromHistory(TurnHistoryDialog dialog, Activity activity, ImapPoller poller, MailboxTurn turn, string title)
+        {
+            //A game with the turn open would save its own state over the loaded one
+            AowGame copy;
+            using (Process running = RunningCopy(activity.GameType, out copy))
+            {
+                if (running != null)
+                {
+                    MessageBox.Show(dialog, Translator.Translate(RestartTurnGameRunningKey, copy.DisplayName), title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+            }
+
+            string fileName = activity.FileName;
+            string when = turn.Date.LocalDateTime.ToString("g");
+            if (MessageBox.Show(dialog, Translator.Translate(LoadTurnConfirmKey, fileName, when, AliasHelper.Display(turn.From ?? string.Empty)), title, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            {
+                return;
+            }
+
+            dialog.SetBusy(true);
+            Task.Run(() =>
+            {
+                string error;
+                ImapPoller.RestartResult result = poller.LoadTurn(turn.Uid, fileName, out error);
+                PostToWindow(() =>
+                {
+                    RaiseEvent(_activityLogRefresh, this, EventArgs.Empty);
+                    CheckNotifyIconState();
+                    if (result == ImapPoller.RestartResult.Restarted)
+                    {
+                        ShowBalloon(10000, title, Translator.Translate(LoadTurnDoneKey, fileName, when), ToolTipIcon.Info);
+                        if (!dialog.IsDisposed)
+                        {
+                            dialog.Close();
+                        }
+                        return;
+                    }
+                    if (!dialog.IsDisposed)
+                    {
+                        dialog.SetBusy(false);
+                        string reason = result == ImapPoller.RestartResult.NotFound ? Translator.Translate(RestartTurnNotFoundKey, fileName) : Translator.Translate(LoadTurnFailedKey, fileName, error ?? string.Empty);
+                        MessageBox.Show(dialog, reason, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                });
             });
         }
 
