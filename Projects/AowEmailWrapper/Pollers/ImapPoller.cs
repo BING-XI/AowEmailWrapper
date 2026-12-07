@@ -665,9 +665,13 @@ namespace AowEmailWrapper.Pollers
             int filed = 0;
             foreach (MailboxTurn turn in turns ?? new List<MailboxTurn>())
             {
-                if (!_syncTried.Add(turn.Uid))
+                //Turn history loads a turn on a thread of its own
+                lock (_syncTried)
                 {
-                    continue;
+                    if (!_syncTried.Add(turn.Uid))
+                    {
+                        continue;
+                    }
                 }
                 try
                 {
@@ -860,7 +864,10 @@ namespace AowEmailWrapper.Pollers
             if (stored > 0 && recorded)
             {
                 //Not offered to the player again as a turn another computer downloaded
-                _syncTried.Add(uid);
+                lock (_syncTried)
+                {
+                    _syncTried.Add(uid);
+                }
                 Trace.TraceInformation("Loaded {0} from the email of {1:u} from {2}", fileName, email.Date, MailHelper.GetFromAddress(email));
                 return RestartResult.Restarted;
             }
