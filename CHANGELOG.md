@@ -3,7 +3,7 @@
 Each versioned release is described here. The section for a version is also the text of its GitHub
 release; CI publishes it when a `v<version>` tag is pushed (see "Releasing a version" in the README).
 
-## Unreleased
+## 2.1.17
 
 - Playing from two computers, a desktop and a laptop say, with a Wrapper on each and one mailbox. Until now the
   Wrapper that checked first downloaded a turn and marked its email as read, and the other never saw it; a turn
@@ -17,6 +17,9 @@ release; CI publishes it when a `v<version>` tag is pushed (see "Releasing a ver
 - Going back a turn: in *Turn history*, pick the email an earlier turn came in and choose *Load this turn*. Its
   save replaces the game's and the game shows as *Received* again, whatever happened since. Until now an earlier
   turn could only be had by marking its email as unread, and a resent one was ignored once you had played on.
+
+Run `AowEmailWrapper-2.1.17-setup.exe` on Windows 10 or later, or let an installed Wrapper fetch it through
+*Check for updates* on the Settings tab. Accounts and settings carry over.
 
 ## 2.1.16
 
