@@ -19,17 +19,17 @@ namespace AowEmailWrapper.Helpers
     /// xembedsniproxy. On a click, Plasma's system tray works out the click's position in Xwayland's X11
     /// pixels; the proxy moves the icon there, puts the X11 pointer on it and clicks it, and WinForms opens the
     /// menu at that pointer. When X11 programs scale themselves, KWin gives X11 every point of the desktop
-    /// multiplied by one factor, the Xwayland scale ([Xwayland] Scale in kwinrc). Plasma 6.6 instead multiplies
-    /// only the click's offset from its monitor's top-left corner, by the monitor's own scale, and adds the
-    /// corner's position unmultiplied (KDE bug 491582):
+    /// multiplied by one factor, the Xwayland scale ([Xwayland] Scale in kwinrc). Plasma 6.6 to 6.8 instead
+    /// multiplies only the click's offset from its monitor's top-left corner, by the monitor's own scale, and adds
+    /// the corner's position unmultiplied (KDE bug 491582):
     ///
     ///     reported = corner + (click - corner) * monitorScale     (corner and click in logical pixels)
     ///
     /// Unless the panel's monitor is at the desktop's top-left corner with the Xwayland scale, the menu opens
     /// away from the icon, often on another monitor. This class solves the sum for the click, supposing the
-    /// panel to be on each monitor in turn. A tray icon is on a panel, near an edge of its monitor, so when
-    /// exactly one monitor puts the click that near an edge, the menu goes there. Everywhere else, Windows
-    /// included, the menu opens where WinForms puts it.
+    /// panel to be on each monitor in turn. A tray icon is on a panel, no further from an edge of its monitor
+    /// than the deepest panel is thick (plasmashellrc), so when exactly one monitor puts the click that near an
+    /// edge, the menu goes there. Everywhere else, Windows included, the menu opens where WinForms puts it.
     ///
     /// A Plasma that reported the click right would be taken for this one wherever the sum, worked backwards
     /// from the right point, also lands near an edge, and the menu would be moved away from the icon. When KDE
@@ -37,8 +37,14 @@ namespace AowEmailWrapper.Helpers
     /// </summary>
     public static class PlasmaTrayClick
     {
-        /// <summary>The furthest a tray icon can be from its monitor's edge, in logical pixels: the deepest panel.</summary>
+        /// <summary>
+        /// The furthest a tray icon is taken to be from its monitor's edge, in logical pixels, when the panels are
+        /// thinner or their thickness cannot be read.
+        /// </summary>
         internal const double PanelDepth = 200;
+
+        /// <summary>The gap a floating panel leaves between itself and the monitor's edge, generously, in logical pixels.</summary>
+        internal const double FloatingGap = 16;
 
         /// <summary>A monitor as KWin lays it out: its position and size in logical pixels, and its scale.</summary>
         internal readonly struct Monitor
@@ -126,11 +132,14 @@ namespace AowEmailWrapper.Helpers
                 Rectangle desktop = SystemInformation.VirtualScreen;
                 List<Monitor> monitors = MonitorsAsKWinHasThem(Screen.AllScreens.Select(s => s.Bounds), desktop.Location, xwaylandScale,
                     ReadLinuxFile(configFolder + "/kwinoutputconfig.json"));
+                double panelDepth = Math.Max(PanelDepth, (DeepestPanel(ReadLinuxFile(configFolder + "/plasmashellrc")) ?? 0) + FloatingGap);
                 //Xwayland's X11 pixels start at the desktop's top-left corner, as Wine's virtual screen does
                 PointF reported = new PointF(cursor.X - desktop.X, cursor.Y - desktop.Y);
-                PointF? meant = FindClick(reported, monitors, xwaylandScale);
+                PointF? meant = FindClick(reported, monitors, xwaylandScale, panelDepth);
                 if (meant == null)
                 {
+                    Trace.TraceInformation("Tray click under Wine in KDE Plasma: the cursor is at {0}; no single monitor puts the icon within {1} px of an edge, so the menu opens there",
+                        cursor, panelDepth);
                     return false;
                 }
 
@@ -148,18 +157,12 @@ namespace AowEmailWrapper.Helpers
 
         /// <summary>
         /// The point, in Xwayland's X11 pixels, that Plasma meant when it reported a tray click at
-        /// <paramref name="reported"/>; null when that cannot be told or is the reported point itself.
+        /// <paramref name="reported"/>, for a tray icon no more than <paramref name="panelDepth"/> logical pixels
+        /// from its monitor's edge; null when that cannot be told or is the reported point itself.
         /// </summary>
-        internal static PointF? FindClick(PointF reported, IReadOnlyList<Monitor> monitors, double xwaylandScale)
+        internal static PointF? FindClick(PointF reported, IReadOnlyList<Monitor> monitors, double xwaylandScale, double panelDepth = PanelDepth)
         {
-            //Plasma 6.6 multiplies by the monitor's own scale. KDE's proposed fix for fractional scales (merge
-            //request 7409) multiplies by the Xwayland scale instead, which is tried only when the first explains nothing.
-            List<PointF> candidates = Candidates(reported, monitors.Select(m => (m, m.Scale)));
-            if (candidates.Count == 0)
-            {
-                candidates = Candidates(reported, monitors.Where(m => Math.Abs(m.Scale - xwaylandScale) > 0.001).Select(m => (m, xwaylandScale)));
-            }
-
+            List<PointF> candidates = Candidates(reported, monitors, panelDepth);
             if (candidates.Count != 1)
             {
                 return null;
@@ -175,23 +178,23 @@ namespace AowEmailWrapper.Helpers
 
         /// <summary>
         /// The clicks, in logical pixels, that Plasma could have reported at <paramref name="reported"/> with the panel on
-        /// each of the monitors and the scale given with it: those within a panel's depth of an edge of that monitor.
+        /// each of the monitors: those within <paramref name="panelDepth"/> of an edge of that monitor.
         /// </summary>
-        private static List<PointF> Candidates(PointF reported, IEnumerable<(Monitor Monitor, double Scale)> suppositions)
+        private static List<PointF> Candidates(PointF reported, IEnumerable<Monitor> monitors, double panelDepth)
         {
             List<PointF> candidates = new List<PointF>();
-            foreach ((Monitor monitor, double scale) in suppositions)
+            foreach (Monitor monitor in monitors)
             {
-                if (scale <= 0)
+                if (monitor.Scale <= 0)
                 {
                     continue;
                 }
 
                 PointF corner = monitor.Logical.Location;
                 PointF click = new PointF(
-                    (float)(corner.X + (reported.X - corner.X) / scale),
-                    (float)(corner.Y + (reported.Y - corner.Y) / scale));
-                if (monitor.Logical.Contains(click) && DistanceToEdge(monitor.Logical, click) <= PanelDepth &&
+                    (float)(corner.X + (reported.X - corner.X) / monitor.Scale),
+                    (float)(corner.Y + (reported.Y - corner.Y) / monitor.Scale));
+                if (monitor.Logical.Contains(click) && DistanceToEdge(monitor.Logical, click) <= panelDepth &&
                     !candidates.Any(c => Math.Abs(c.X - click.X) < 1 && Math.Abs(c.Y - click.Y) < 1))
                 {
                     candidates.Add(click);
@@ -281,13 +284,13 @@ namespace AowEmailWrapper.Helpers
 
                             JsonElement description = outputList[i];
                             if (!description.TryGetProperty("scale", out JsonElement scaleValue) || !scaleValue.TryGetDouble(out double scale) || scale <= 0 ||
-                                !description.TryGetProperty("mode", out JsonElement mode))
+                                !description.TryGetProperty("mode", out JsonElement mode) || !(ModeSize(mode) is (double modeWidth, double modeHeight)))
                             {
                                 continue;
                             }
 
-                            double width = mode.GetProperty("width").GetDouble() / scale;
-                            double height = mode.GetProperty("height").GetDouble() / scale;
+                            double width = modeWidth / scale;
+                            double height = modeHeight / scale;
                             //A monitor turned on its side swaps its mode's width and height
                             if (description.TryGetProperty("transform", out JsonElement transform) && transform.ValueKind == JsonValueKind.String &&
                                 (transform.GetString().Contains("90") || transform.GetString().Contains("270")))
@@ -356,6 +359,79 @@ namespace AowEmailWrapper.Helpers
                 }
             }
             return value;
+        }
+
+        /// <summary>
+        /// A monitor mode's size in pixels as KWin stores it in kwinoutputconfig.json, or null. Plasma 6.6 keeps width
+        /// and height in the mode itself; Plasma 6.8 keeps them under "basic", or keeps the timings under "cvt",
+        /// where hdisplay and vdisplay are the size.
+        /// </summary>
+        private static (double Width, double Height)? ModeSize(JsonElement mode)
+        {
+            if (mode.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            JsonElement holder = mode;
+            string widthName = "width", heightName = "height";
+            if (mode.TryGetProperty("cvt", out JsonElement cvt) && cvt.ValueKind == JsonValueKind.Object)
+            {
+                holder = cvt;
+                widthName = "hdisplay";
+                heightName = "vdisplay";
+            }
+            else if (mode.TryGetProperty("basic", out JsonElement basic) && basic.ValueKind == JsonValueKind.Object)
+            {
+                holder = basic;
+            }
+
+            if (holder.TryGetProperty(widthName, out JsonElement width) && width.TryGetDouble(out double w) && w > 0 &&
+                holder.TryGetProperty(heightName, out JsonElement height) && height.TryGetDouble(out double h) && h > 0)
+            {
+                return (w, h);
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The thickness of the thickest Plasma panel in plasmashellrc, in logical pixels, or null. Plasma keeps it
+        /// as "thickness" in a group under [PlasmaViews][Panel n], [Defaults] since Plasma 6.
+        /// </summary>
+        internal static double? DeepestPanel(string plasmashellrc)
+        {
+            if (string.IsNullOrEmpty(plasmashellrc))
+            {
+                return null;
+            }
+
+            double? deepest = null;
+            bool inPanel = false;
+            foreach (string rawLine in plasmashellrc.Split('\n'))
+            {
+                string line = rawLine.Trim();
+                if (line.Length == 0 || line[0] == '#')
+                {
+                    continue;
+                }
+
+                if (line[0] == '[')
+                {
+                    inPanel = line.StartsWith("[PlasmaViews][Panel ", StringComparison.Ordinal);
+                    continue;
+                }
+
+                int equals = line.IndexOf('=');
+                if (inPanel && equals > 0 && line.Substring(0, equals).Trim() == "thickness")
+                {
+                    double? thickness = ParseNumber(line.Substring(equals + 1).Trim());
+                    if (thickness > 0 && (deepest == null || thickness > deepest))
+                    {
+                        deepest = thickness;
+                    }
+                }
+            }
+            return deepest;
         }
 
         private static JsonElement? Section(IEnumerable<JsonElement> sections, string name)

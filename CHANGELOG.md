@@ -3,6 +3,11 @@
 Each versioned release is described here. The section for a version is also the text of its GitHub
 release; CI publishes it when a `v<version>` tag is pushed (see "Releasing a version" in the README).
 
+## Unreleased
+
+- Under Wine in KDE Plasma's Wayland session, the tray menu opens at the tray icon with Plasma 6.8 and with a
+  panel thicker than 200 pixels too. There 2.1.18 opened it on another monitor.
+
 ## 2.1.18
 
 - Under Wine on Linux, in KDE Plasma's Wayland session with more than one monitor, the tray menu opens at the
