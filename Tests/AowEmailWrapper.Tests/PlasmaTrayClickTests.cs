@@ -212,11 +212,36 @@ namespace AowEmailWrapper.Tests
         {
             Rectangle monitor = new Rectangle(3264, 0, 3840, 2160);
 
-            Assert.Equal(new Point(3000, 1800), PlasmaTrayClick.MenuLocation(new Point(3300, 2000), new Size(300, 200), new Rectangle(0, 0, 7104, 2160)));
+            //Its nearest corner 5 px from the click each way, clear of the clicked part of the icon
+            Assert.Equal(new Point(2995, 1795), PlasmaTrayClick.MenuLocation(new Point(3300, 2000), new Size(300, 200), new Rectangle(0, 0, 7104, 2160)));
             //At the left edge it opens to the right, at the top edge below
-            Assert.Equal(new Point(3368, 34), PlasmaTrayClick.MenuLocation(new Point(3368, 34), new Size(300, 200), monitor));
+            Assert.Equal(new Point(3373, 39), PlasmaTrayClick.MenuLocation(new Point(3368, 34), new Size(300, 200), monitor));
             //Never past the monitor's far edges
             Assert.Equal(new Point(6804, 1960), PlasmaTrayClick.MenuLocation(new Point(7200, 2300), new Size(300, 200), monitor));
+        }
+
+        [Fact]
+        public void TheMenuOnAPlasma68DeskLeavesTheIconUncovered()
+        {
+            //The 378 x 186 menu, clicked at (3427, 1510) on the 4K monitor; 2.1.18 put its corner on the click
+            Point location = PlasmaTrayClick.MenuLocation(new Point(3427, 1510), new Size(378, 186), new Rectangle(0, 0, 3840, 2160));
+
+            Assert.Equal(new Point(3044, 1319), location);
+            Assert.Equal(new Point(3422, 1505), location + new Size(378, 186));
+        }
+
+        [Fact]
+        public void TheTooltipMovesFromTheCursorToTheClick()
+        {
+            Rectangle monitor = new Rectangle(0, 0, 3840, 2160);
+            //Wine put it 20 px below the cursor, which Plasma left 1440 px left of the click
+            Rectangle tooltip = new Rectangle(1987, 1530, 490, 50);
+
+            //Past the right edge it is pulled back onto the monitor
+            Assert.Equal(new Point(3350, 1530), PlasmaTrayClick.TooltipLocation(tooltip, new Point(1987, 1510), new Point(3427, 1510), monitor));
+            Assert.Equal(new Point(2440, 1530), PlasmaTrayClick.TooltipLocation(tooltip, new Point(1987, 1510), new Point(2440, 1510), monitor));
+            //Below the monitor's bottom it goes above the click
+            Assert.Equal(new Point(2440, 2085), PlasmaTrayClick.TooltipLocation(new Rectangle(1987, 2130, 490, 50), new Point(1987, 2110), new Point(2440, 2140), monitor));
         }
 
         [Fact]

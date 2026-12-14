@@ -359,6 +359,7 @@ namespace AowEmailWrapper
             _trayClickTimer.Tick += new EventHandler(trayClickTimer_Tick);
 
             CreateContextMenu();
+            WineTrayTooltip.Start();
 
             BindCustomEvents();
 

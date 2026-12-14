@@ -46,6 +46,9 @@ namespace AowEmailWrapper.Helpers
         /// <summary>The gap a floating panel leaves between itself and the monitor's edge, generously, in logical pixels.</summary>
         internal const double FloatingGap = 16;
 
+        /// <summary>The gap between the click and the tray menu's nearest corner, in screen pixels.</summary>
+        internal const int MenuGap = 5;
+
         /// <summary>A monitor as KWin lays it out: its position and size in logical pixels, and its scale.</summary>
         internal readonly struct Monitor
         {
@@ -88,6 +91,9 @@ namespace AowEmailWrapper.Helpers
                 string.Equals(LinuxVariable("XDG_SESSION_TYPE"), "wayland", StringComparison.OrdinalIgnoreCase) &&
                 desktops.Split(':').Any(d => d.Equals("KDE", StringComparison.OrdinalIgnoreCase));
         });
+
+        /// <summary>True when the Wrapper runs under Wine in KDE Plasma's Wayland session.</summary>
+        public static bool InPlasmaUnderWine => s_inPlasmaUnderWine.Value;
 
         /// <summary>
         /// A variable of the Linux session. Wine passes the session's environment on to Windows programs,
@@ -204,16 +210,36 @@ namespace AowEmailWrapper.Helpers
         }
 
         /// <summary>
-        /// Where a tray menu of <paramref name="size"/> goes for a click at <paramref name="click"/>, placed as
-        /// WinForms places it: above and to the left of the click, below or to the right where that leaves the
-        /// monitor, and within the monitor.
+        /// Where a tray menu of <paramref name="size"/> goes for a click at <paramref name="click"/>: above and to the
+        /// left of the click, below or to the right where that leaves the monitor, and within the monitor. Its
+        /// nearest corner stays <see cref="MenuGap"/> pixels from the click each way, so the menu leaves the
+        /// clicked part of the icon uncovered.
         /// </summary>
         internal static Point MenuLocation(Point click, Size size, Rectangle monitor)
         {
-            int x = click.X - size.Width < monitor.Left ? click.X : click.X - size.Width;
-            int y = click.Y - size.Height < monitor.Top ? click.Y : click.Y - size.Height;
+            int x = click.X - MenuGap - size.Width < monitor.Left ? click.X + MenuGap : click.X - MenuGap - size.Width;
+            int y = click.Y - MenuGap - size.Height < monitor.Top ? click.Y + MenuGap : click.Y - MenuGap - size.Height;
             x = Math.Max(monitor.Left, Math.Min(x, monitor.Right - size.Width));
             y = Math.Max(monitor.Top, Math.Min(y, monitor.Bottom - size.Height));
+            return new Point(x, y);
+        }
+
+        /// <summary>
+        /// Where a tooltip at <paramref name="tooltip"/>, which Wine placed beside the cursor at
+        /// <paramref name="cursor"/>, goes for a tray icon clicked at <paramref name="click"/>: as far from the click
+        /// as it was from the cursor, above the click where that would leave the bottom of the monitor, and within the
+        /// monitor.
+        /// </summary>
+        internal static Point TooltipLocation(Rectangle tooltip, Point cursor, Point click, Rectangle monitor)
+        {
+            int x = tooltip.X + click.X - cursor.X;
+            int y = tooltip.Y + click.Y - cursor.Y;
+            if (y + tooltip.Height > monitor.Bottom)
+            {
+                y = click.Y - MenuGap - tooltip.Height;
+            }
+            x = Math.Max(monitor.Left, Math.Min(x, monitor.Right - tooltip.Width));
+            y = Math.Max(monitor.Top, Math.Min(y, monitor.Bottom - tooltip.Height));
             return new Point(x, y);
         }
 
