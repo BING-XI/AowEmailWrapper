@@ -49,5 +49,46 @@ namespace AowEmailWrapper.Helpers
                 }
             }
         }
+
+        /// <summary>
+        /// Loads one embedded PNG directly from the assembly resources, bypassing Win32 ImageList conversion so
+        /// its 32-bit alpha channel is preserved verbatim. Returns null when no matching resource exists.
+        /// </summary>
+        public static Bitmap LoadBitmap(string listName, string key)
+        {
+            if (string.IsNullOrEmpty(listName) || string.IsNullOrEmpty(key))
+            {
+                return null;
+            }
+
+            Assembly assembly = typeof(ImageListLoader).Assembly;
+            string prefix = ResourcePrefix + listName + ".";
+            foreach (string name in assembly.GetManifestResourceNames())
+            {
+                if (!name.StartsWith(prefix, StringComparison.Ordinal) || !name.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string itemKey = name.Substring(prefix.Length);
+                itemKey = itemKey.Substring(0, itemKey.Length - 4);
+                int dash = itemKey.IndexOf('-');
+                if (dash >= 0)
+                {
+                    itemKey = itemKey.Substring(dash + 1);
+                }
+
+                if (string.Equals(itemKey, key, StringComparison.OrdinalIgnoreCase))
+                {
+                    using (Stream stream = assembly.GetManifestResourceStream(name))
+                    using (Image image = Image.FromStream(stream))
+                    {
+                        return new Bitmap(image);
+                    }
+                }
+            }
+
+            return null;
+        }
     }
 }

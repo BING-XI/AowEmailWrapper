@@ -132,6 +132,10 @@ namespace AowEmailWrapper
         #region Private Members
 
         private Icon _baseIcon = null;
+        private Bitmap _normalTrayBitmap;
+        private Bitmap _waitingTrayBitmap;
+        private readonly Dictionary<string, Icon> _trayIcons = new Dictionary<string, Icon>();
+        private int _receivingFromGame;
         private SimpleServer _theServer;
         private readonly HashSet<string> _announcedNewSenders = new HashSet<string>();
         private readonly HashSet<string> _answeredQueries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -336,6 +340,8 @@ namespace AowEmailWrapper
             lblVersion.Text = string.Format(lblVersion.Text, UpdateHelper.CurrentBuild.DisplayVersion);
 
             _baseIcon = notifyIcon.Icon;
+            _normalTrayBitmap = _baseIcon != null ? _baseIcon.ToBitmap() : null;
+            _waitingTrayBitmap = ImageListLoader.LoadBitmap("Main", IconState.EmailWaiting.ToString());
 
             SetIcon(IconState.Normal);
 
@@ -733,6 +739,7 @@ namespace AowEmailWrapper
                 }
 
                 SetIcon(IconState.None);
+                DisposeTrayIcons();
             }
         }
 
@@ -1226,59 +1233,54 @@ namespace AowEmailWrapper
             CheckNotifyIconState(false);
         }
 
+        internal static void ResolveTrayState(bool isSending, bool isChecking, int waitingCount, out IconState baseState, out IconState activity)
+        {
+            baseState = waitingCount > 0 ? IconState.EmailWaiting : IconState.Normal;
+            activity = isSending ? IconState.Sending : (isChecking ? IconState.Checking : IconState.None);
+        }
+
         private void CheckNotifyIconState(bool showBaloon)
         {
-            IconState theState = IconState.Normal;
-
             //A turn that arrives while another account is still checking is announced once nothing is
             if (showBaloon)
             {
                 _announcePending = true;
             }
 
-            if (IsAnySending)
+            int fileCount = _activityLog != null ? _activityLog.GetUnSentActivitiesCount() : 0;
+            IconState baseState;
+            IconState activity;
+            ResolveTrayState(IsAnySending, IsAnyChecking, fileCount, out baseState, out activity);
+
+            if (activity == IconState.None)
             {
-                SetIcon(IconState.Sending);
-            }
-            else if (IsAnyPolling)
-            {
-                SetIcon(IconState.Checking);
-            }
-            else
-            {
-                int fileCount = _activityLog.GetUnSentActivitiesCount();
                 bool announce = _announcePending;
                 _announcePending = false;
-                if (fileCount > 0)
+                if (fileCount > 0 && announce)
                 {
-                    theState = IconState.EmailWaiting;
-
                     //No Activate here: when a turn arrives the player may be in a game, and the balloon
                     //(a toast on Windows 10 and 11) is the announcement
-                    if (announce)
+                    Activity stranger = NextUnannouncedNewSender();
+                    if (stranger != null)
                     {
-                        Activity stranger = NextUnannouncedNewSender();
-                        if (stranger != null)
+                        ShowBalloon(15000, Translator.Translate(this.Name), NewSenderMessage(stranger), ToolTipIcon.Warning);
+                    }
+                    else
+                    {
+                        //A click on the notification starts the game when all the waiting turns belong to one copy
+                        string text = Translator.Translate(WrapperGamesWaitingKey, fileCount.ToString());
+                        AowGame waiting = SingleGameWaiting();
+                        if (waiting != null)
                         {
-                            ShowBalloon(15000, Translator.Translate(this.Name), NewSenderMessage(stranger), ToolTipIcon.Warning);
+                            text = string.Concat(text, Environment.NewLine, Translator.Translate(WrapperClickToStartKey, waiting.DisplayName));
                         }
-                        else
-                        {
-                            //A click on the notification starts the game when all the waiting turns belong to one copy
-                            string text = Translator.Translate(WrapperGamesWaitingKey, fileCount.ToString());
-                            AowGame waiting = SingleGameWaiting();
-                            if (waiting != null)
-                            {
-                                text = string.Concat(text, Environment.NewLine, Translator.Translate(WrapperClickToStartKey, waiting.DisplayName));
-                            }
-                            _gamesWaitingBalloonText = text;
-                            ShowBalloon(5000, Translator.Translate(this.Name), text, ToolTipIcon.Info);
-                        }
+                        _gamesWaitingBalloonText = text;
+                        ShowBalloon(5000, Translator.Translate(this.Name), text, ToolTipIcon.Info);
                     }
                 }
-
-                SetIcon(theState);
             }
+
+            SetIcon(baseState, activity);
         }
 
         //The window's thread and its synchronization context, known from the start. InvokeRequired is false on
@@ -1362,50 +1364,75 @@ namespace AowEmailWrapper
 
         private void SetIcon(IconState theState)
         {
-            Icon theIcon;
-            string status;
-            switch (theState)
+            SetIcon(theState, IconState.None);
+        }
+
+        private void SetIcon(IconState baseState, IconState activity)
+        {
+            Icon theIcon = null;
+            string status = null;
+
+            if (baseState != IconState.None)
             {
-                case IconState.Normal:
-                    theIcon = _baseIcon;
-                    status = null;
-                    break;
-                case IconState.Sending:
-                    theIcon = GetIcon(theState.ToString());
-                    status = Translator.TranslateEnum(theState);
-                    break;
-                case IconState.Checking:
-                    theIcon = GetIcon(theState.ToString());
-                    status = Translator.TranslateEnum(theState);
-                    break;
-                case IconState.EmailWaiting:
-                    theIcon = GetIcon(theState.ToString());
-                    status = Translator.TranslateEnum(theState);
-                    break;
-                default:
-                    status = null;
-                    theIcon = null;
-                    break;
+                theIcon = GetTrayIcon(baseState, activity);
+                if (activity == IconState.Sending || activity == IconState.Checking)
+                {
+                    status = Translator.TranslateEnum(activity);
+                }
+                else if (baseState == IconState.EmailWaiting)
+                {
+                    status = Translator.TranslateEnum(baseState);
+                }
             }
+
             string defaultText = Translator.Translate(this.Name);
             notifyIcon.Text = !string.IsNullOrEmpty(status) ? string.Format("{0}: {1}", defaultText, status) : defaultText;
             notifyIcon.Icon = theIcon;
         }
 
-        private Icon GetIcon(string theKey)
+        private Icon GetTrayIcon(IconState baseState, IconState activity)
         {
-            Icon returnVal = null;
-
-            if (imageListIcons.Images.ContainsKey(theKey))
+            if (baseState == IconState.Normal && activity == IconState.None)
             {
-                //System.Drawing.Bitmap.GetHicon() can throw a System.Runtime.InteropServices.ExternalException: A generic error occurred in GDI+.
-                //returnVal = Icon.FromHandle(((Bitmap)imageListIcons.Images[theKey]).GetHicon());
-
-                //FIX
-                returnVal = FlimFlan.IconEncoder.Converter.BitmapToIcon(imageListIcons.Images[theKey] as Bitmap);
+                return _baseIcon;
             }
 
-            return returnVal;
+            string key = baseState + "+" + activity;
+            Icon cached;
+            if (_trayIcons.TryGetValue(key, out cached))
+            {
+                return cached;
+            }
+
+            Bitmap baseBitmap = baseState == IconState.EmailWaiting ? _waitingTrayBitmap : _normalTrayBitmap;
+            if (baseBitmap == null)
+            {
+                return _baseIcon;
+            }
+
+            Icon built = TrayIconBuilder.Build(baseBitmap, activity);
+            _trayIcons[key] = built;
+            return built;
+        }
+
+        private void DisposeTrayIcons()
+        {
+            foreach (Icon icon in _trayIcons.Values)
+            {
+                icon.Dispose();
+            }
+            _trayIcons.Clear();
+
+            if (_normalTrayBitmap != null)
+            {
+                _normalTrayBitmap.Dispose();
+                _normalTrayBitmap = null;
+            }
+            if (_waitingTrayBitmap != null)
+            {
+                _waitingTrayBitmap.Dispose();
+                _waitingTrayBitmap = null;
+            }
         }
 
         private void Minimized()
@@ -1968,14 +1995,14 @@ namespace AowEmailWrapper
 
         #region Pollers and senders, one per account
 
-        private bool IsAnyPolling
+        private bool IsAnyChecking
         {
-            get { return _pollers.Values.Any(poller => poller.IsPolling); }
+            get { return _pollers.Values.Any(poller => poller.IsChecking); }
         }
 
         private bool IsAnySending
         {
-            get { return _senders.Values.Any(sender => sender.IsSending); }
+            get { return Volatile.Read(ref _receivingFromGame) > 0 || _senders.Values.Any(sender => sender.IsSending); }
         }
 
         /// <summary>Starts a watcher for every account that checks for email and has sign-in details.</summary>
@@ -2831,7 +2858,7 @@ namespace AowEmailWrapper
                 switch (e.PollState)
                 {
                     case PollState.Begin:
-                        SetIcon(IconState.Checking);
+                        CheckNotifyIconState();
                         break;
                     case PollState.Aborted:
                         CheckNotifyIconState();
@@ -2979,6 +3006,7 @@ namespace AowEmailWrapper
         public void ProcessSMTPRequest(Socket socket)
         {
             SMTPProcessor theSmtpProcessor = null;
+            Interlocked.Increment(ref _receivingFromGame);
 
             try
             {
@@ -2986,7 +3014,7 @@ namespace AowEmailWrapper
 
                 theSmtpProcessor = new SMTPProcessor(string.Concat(Environment.MachineName, ".com"), new AnyRecipientFilter(), smtpSpooler);
 
-                RunOnUiThread(() => SetIcon(IconState.Sending));
+                RunOnUiThread(() => CheckNotifyIconState());
 
                 theSmtpProcessor.ProcessConnection(socket);
 
@@ -3010,8 +3038,6 @@ namespace AowEmailWrapper
 
                 theSmtpProcessor.Dispose();
                 theSmtpProcessor = null;
-
-                RunOnUiThread(() => CheckNotifyIconState());
             }
             catch (Exception ex)
             {
@@ -3022,6 +3048,8 @@ namespace AowEmailWrapper
             finally
             {
                 theSmtpProcessor = null;
+                Interlocked.Decrement(ref _receivingFromGame);
+                RunOnUiThread(() => CheckNotifyIconState());
             }
         }
 

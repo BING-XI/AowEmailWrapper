@@ -114,6 +114,22 @@ namespace AowEmailWrapper.Pollers
             }
         }
 
+        /// <summary>
+        /// True only while an incoming mail check is actively running. Background connection work such as signing in,
+        /// syncing read mail with the activity log, or reading Turn history still keeps <see cref="IsPolling"/> true
+        /// so shutdown waits for it, but does not hold the tray icon in the checking state.
+        /// </summary>
+        public bool IsChecking
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _pollQueue.Count > 0;
+                }
+            }
+        }
+
         /// <summary>Lets checks begin again, for a poller started (again).</summary>
         protected void AllowChecks()
         {

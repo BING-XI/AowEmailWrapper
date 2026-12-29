@@ -50,6 +50,7 @@ namespace AowEmailWrapper.Pollers
         private readonly object _wakeLock = new object();
         private readonly ManualResetEventSlim _scanRequest = new ManualResetEventSlim(false);
         private int _consecutiveFailures;
+        private bool _reopeningInbox;
 
         public ImapPoller(
             string host,
@@ -141,8 +142,46 @@ namespace AowEmailWrapper.Pollers
 
         private void RequestScan()
         {
-            _scanRequest.Set();
-            WakeIdle();
+            lock (_wakeLock)
+            {
+                _scanRequest.Set();
+                if (_wakeIdle != null)
+                {
+                    try { _wakeIdle.Cancel(); }
+                    catch (ObjectDisposedException) { }
+                }
+            }
+        }
+
+        /// <summary>
+        /// True when an inbox CountChanged event means new mail arrived. MailKit raises CountChanged on EXPUNGE
+        /// (deleting or archiving mail, including removing wrapper messages) and unconditionally on SELECT when
+        /// <see cref="ReadSentFolder"/> re-opens the inbox. Only an increase outside an inbox reopen asks for a scan.
+        /// </summary>
+        internal static bool ShouldScanOnCountChanged(int currentCount, ref int knownCount, bool reopeningInbox)
+        {
+            bool arrived = !reopeningInbox && currentCount > knownCount;
+            knownCount = currentCount;
+            return arrived;
+        }
+
+        /// <summary>
+        /// True when new mail may have arrived in the inbox while it was closed to read the Sent folder. Uses
+        /// UidValidity and UidNext when available (catching a delete paired with a delivery), else message count.
+        /// </summary>
+        internal static bool InboxChangedWhileClosed(
+            uint validityBefore, int countBefore, UniqueId? uidNextBefore,
+            uint validityAfter, int countAfter, UniqueId? uidNextAfter)
+        {
+            if (validityBefore != validityAfter)
+            {
+                return true;
+            }
+            if (uidNextBefore.HasValue && uidNextAfter.HasValue)
+            {
+                return uidNextAfter.Value > uidNextBefore.Value;
+            }
+            return countAfter > countBefore;
         }
 
         private void WakeIdle()
@@ -239,10 +278,14 @@ namespace AowEmailWrapper.Pollers
                             continue;
                         }
 
+                        int knownCount = inbox.Count;
                         EventHandler<EventArgs> newMail = (s, e) =>
                         {
-                            Trace.TraceInformation("Server announced new mail in the inbox");
-                            RequestScan();
+                            if (ShouldScanOnCountChanged(inbox.Count, ref knownCount, _reopeningInbox))
+                            {
+                                Trace.TraceInformation("Server announced new mail in the inbox");
+                                RequestScan();
+                            }
                         };
                         inbox.CountChanged += newMail;
                         try
@@ -253,13 +296,21 @@ namespace AowEmailWrapper.Pollers
                                 {
                                     _scanRequest.Reset();
                                     Scan(imap, token);
+                                    knownCount = inbox.Count;
                                     continue;
                                 }
 
                                 using (CancellationTokenSource renew = new CancellationTokenSource(TimeSpan.FromMinutes(IdleRenewMinutes)))
                                 using (CancellationTokenSource done = CancellationTokenSource.CreateLinkedTokenSource(token, renew.Token))
                                 {
-                                    lock (_wakeLock) { _wakeIdle = done; }
+                                    lock (_wakeLock)
+                                    {
+                                        if (_scanRequest.IsSet)
+                                        {
+                                            continue;
+                                        }
+                                        _wakeIdle = done;
+                                    }
                                     try
                                     {
                                         imap.Idle(done.Token, token);
@@ -415,27 +466,19 @@ namespace AowEmailWrapper.Pollers
             }
 
             //After the check has ended and announced its turns: the first look through a large mailbox takes a while.
-            //It counts as a check of its own, so the Wrapper does not close in the middle of filing a turn.
-            if (!TryPollBegin())
+            //Counted as background connection work so the Wrapper does not close in the middle of filing a turn,
+            //without holding the tray icon in the checking state once the incoming check is done.
+            if (!TryBeginConnectionWork())
             {
                 throw new OperationCanceledException("The mail checker was stopped");
             }
-            bool compared = false;
             try
             {
                 SyncWithMailbox(imap, token);
-                compared = true;
             }
             finally
             {
-                if (compared)
-                {
-                    PollEnd(false, null);
-                }
-                else
-                {
-                    PollAbort();
-                }
+                EndConnectionWork(false);
             }
         }
 
@@ -630,6 +673,10 @@ namespace AowEmailWrapper.Pollers
                 }
             }
 
+            uint inboxValidity = inbox.UidValidity;
+            int inboxCount = inbox.Count;
+            UniqueId? inboxUidNext = inbox.UidNext;
+
             try
             {
                 sentFolder.Open(FolderAccess.ReadOnly, token);
@@ -651,7 +698,20 @@ namespace AowEmailWrapper.Pollers
             {
                 if (!inbox.IsOpen && imap.IsConnected)
                 {
-                    inbox.Open(FolderAccess.ReadWrite, token);
+                    _reopeningInbox = true;
+                    try
+                    {
+                        inbox.Open(FolderAccess.ReadWrite, token);
+                    }
+                    finally
+                    {
+                        _reopeningInbox = false;
+                    }
+                    if (InboxChangedWhileClosed(inboxValidity, inboxCount, inboxUidNext, inbox.UidValidity, inbox.Count, inbox.UidNext))
+                    {
+                        Trace.TraceInformation("New mail arrived in the inbox while looking through Sent");
+                        RequestScan();
+                    }
                 }
             }
         }

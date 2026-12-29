@@ -5,6 +5,15 @@ release; CI publishes it when a `v<version>` tag is pushed (see "Releasing a ver
 
 ## Unreleased
 
+- The tray icon keeps the normal sun or waiting-turn envelope in view while checking for mail or sending a turn:
+  the green downward or upward arrow now sits in the bottom-right corner over it, instead of replacing the icon.
+  The generated tray icons are also written with full alpha transparency, which removes the black square and
+  bottom-edge artefacts seen under Wine.
+- The checking arrow no longer lingers on the tray icon:
+  - Re-opening the inbox after checking the Sent folder, removing wrapper notices, and deleting or archiving mail
+    no longer trigger another mail check right away (or loop when the Sent folder has to be opened on each scan).
+  - Syncing read mail with the Activity Log, connecting or reconnecting, and loading Turn history still finish
+    before shutdown, but no longer hold the tray icon on Checking or leave it stuck there.
 - Under Wine in KDE Plasma's Wayland session:
   - The tray menu opens at the tray icon with Plasma 6.8 and with a panel thicker than 200 pixels too. There
     2.1.18 opened it on another monitor.
